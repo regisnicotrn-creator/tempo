@@ -105,7 +105,9 @@ const catIdx = id => (S.cats.findIndex(c => c.id === id) % 3) + 1;
 const blkStyle = t => { const c = catOf(t.cat).color, th = THEMES[S.theme]; return `background-color:color-mix(in srgb, ${c} ${th.dark ? 20 : 22}%, var(--surf));border-color:${t.status === 'encours' ? c : 'transparent'}`; };
 
 // ---------------------------------------------------------------- moteur
-const MEALS = [[450, 30, 'Petit-déjeuner'], [750, 60, 'Déjeuner'], [1170, 60, 'Dîner']];
+const MEALS_DEF = [[450, 30, 'Petit-déjeuner'], [750, 60, 'Déjeuner'], [1170, 60, 'Dîner']];
+const mealsCfg = () => (S.rhythm.meals && S.rhythm.meals.length === 3 ? S.rhythm.meals : MEALS_DEF.map(([s, d]) => ({ s, d })));
+const MEALS = () => mealsCfg().map((m, i) => [m.s, m.d, MEALS_DEF[i][2]]).filter(m => m[1] > 0);
 const ENERGY = h => { if (h < 8) return 0.45; if (h < 11.5) return 1; if (h < 12.5) return 0.75; if (h < 14.5) return 0.3; if (h < 16) return 0.6; if (h < 18.5) return 0.75; if (h < 21) return 0.5; return 0.3; };
 const energyAt = m => ENERGY(m / 60);
 const energySmooth = m => (energyAt(m - 45) + 2 * energyAt(m) + energyAt(m + 45)) / 4;
@@ -130,6 +132,7 @@ function dayTasks(k) {
   }
   return out.sort((a, b) => a.start - b.start);
 }
+const timed = k => dayTasks(k).filter(t => !t.allDay), allDayOn = k => dayTasks(k).filter(t => t.allDay);
 function findTask(id) {
   if (!id) return null;
   if (id.includes('@')) { const [m, k] = id.split('@'); const t = S.tasks.find(x => x.id === m); return t && recMatches(t, k) ? dayTasks(k).find(x => x.id === id) : S.tasks.find(x => x.parent === m && x.date === k) || null; }
@@ -156,11 +159,11 @@ function proposed(title, base) {
 }
 const progress = t => t.subs.length ? t.subs.filter(s => s.done).reduce((a, s) => a + s.d, 0) / t.subs.reduce((a, s) => a + s.d, 0) : (t.status === 'faite' ? 1 : 0);
 function busy(k, ignore) {
-  const b = MEALS.map(([s, d, n]) => [s, s + d, true, n]);
-  dayTasks(k).forEach(t => { if (t.id !== ignore && t.master !== ignore) b.push([t.start - (t.trajet || 0), t.start + t.dur, !t.movable, t.title]); });
+  const b = MEALS().map(([s, d, n]) => [s, s + d, true, n]);
+  dayTasks(k).forEach(t => { if (t.id === ignore || t.master === ignore) return; if (t.allDay) b.push([WAKE(), BED(), true, t.title]); else b.push([t.start - (t.trajet || 0), t.start + t.dur, !t.movable, t.title]); });
   return b;
 }
-const load = k => dayTasks(k).reduce((a, t) => a + t.dur + (t.trajet || 0), 0) / Math.max(60, BED() - WAKE() - 150);
+const load = k => timed(k).reduce((a, t) => a + t.dur + (t.trajet || 0), 0) / Math.max(60, BED() - WAKE() - 150);
 const conflict = (k, s, d, ignore) => busy(k, ignore).find(([x, y]) => s < y && s + d > x);
 const onLeave = k => S.events.some(e => e.type === 'conge' && k >= e.date && k <= (e.end || e.date));
 function suggest(d, energy, ignore, maxDays, importance) {
@@ -187,7 +190,7 @@ const dayLabel = k => { const d = parseKey(k); if (k === TODAY()) return 'Aujour
 function replan(t, over) {
   if (over <= 0) return 0;
   let moved = 0, cursor = t.start + t.dur + over;
-  dayTasks(t.date).filter(x => x.id !== t.id && x.start >= t.start && x.status === 'prevue').forEach(x => {
+  timed(t.date).filter(x => x.id !== t.id && x.start >= t.start && x.status === 'prevue').forEach(x => {
     if (!x.movable) { cursor = Math.max(cursor, x.start + x.dur); return; }
     if (x.start < cursor) { const m = mut(x.id); m.start = Math.ceil(cursor / 5) * 5; moved++; cursor = m.start + m.dur; }
   });
@@ -327,16 +330,19 @@ function energyGradient(dir, base, max, min) {
   for (let i = 0; i <= 32; i++) { const m = WAKE() + span * i / 32, p = Math.round(min + (max - min) * energySmooth(m)); stops.push(`color-mix(in srgb, var(--acc) ${p}%, ${base}) ${(i / 32 * 100).toFixed(1)}%`); }
   return `linear-gradient(${dir},${stops.join(',')})`;
 }
+const adChip = t => `<button class="tag" data-act="open" data-id="${t.id}" title="Toute la journée" style="color:color-mix(in srgb, ${catOf(t.cat).color} 75%, var(--ink));background:color-mix(in srgb, ${catOf(t.cat).color} 14%, var(--surf));border:1px solid ${catOf(t.cat).color};cursor:pointer">${esc(t.title)} · journée</button>`;
 const chip = x => `<span class="tag" style="color:color-mix(in srgb, ${x.c} 75%, var(--ink));background:color-mix(in srgb, ${x.c} 14%, var(--surf))">${esc(x.t)}</span>`;
+const wazeUrl = a => 'https://waze.com/ul?q=' + encodeURIComponent(a) + '&navigate=yes';
+const wazeBtn = (a, cls) => `<a class="btn sm ${cls || ''}" href="${esc(wazeUrl(a))}" target="_blank" rel="noopener noreferrer" aria-label="Ouvrir ${esc(a)} dans Waze" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>Y aller avec Waze</a>`;
 const impMark = t => t.importance === 3 ? '<span class="imp" title="Importance haute">!!</span>' : '';
 function frise(k) {
-  const ts = dayTasks(k).filter(t => catOf(t.cat).show), hrs = [];
+  const ts = timed(k).filter(t => catOf(t.cat).show), hrs = [];
   for (let h = Math.ceil(WAKE() / 60); h < BED() / 60; h += 2) hrs.push(`<span>${pad(h)}h</span>`);
   const tot = ts.reduce((a, t) => a + t.dur, 0), free = Math.max(0, BED() - WAKE() - 150 - tot - ts.reduce((a, t) => a + (t.trajet || 0), 0));
   const tags = [...longItems(k), ...dayEvents(k)];
-  return `<div class="top" style="margin-bottom:8px"><h2>${tr('frise')}</h2><span class="muted">${dur(tot)} de tâches · ${dur(free)} libres</span><span class="chipline ml">${tags.map(chip).join('')}</span></div>
+  return `<div class="top" style="margin-bottom:8px"><h2>${tr('frise')}</h2><span class="muted">${dur(tot)} de tâches · ${dur(free)} libres</span><span class="chipline ml">${allDayOn(k).filter(t => catOf(t.cat).show).map(adChip).join('')}${tags.map(chip).join('')}</span></div>
   <div class="frise"><div class="frin"><div class="hours">${hrs.join('')}</div>
-    <div class="lane thin grid">${MEALS.map(([s, d, n]) => `<div class="blk meal" title="${n}" style="left:${pct(s)};width:${wpct(s, s + d)}"></div>`).join('')}<div class="blk sleep" style="left:${pct(BED() - 30)};right:0;top:3px;bottom:3px;padding:0" title="Sommeil"></div></div>
+    <div class="lane thin grid">${MEALS().map(([s, d, n]) => `<div class="blk meal" title="${n}" style="left:${pct(s)};width:${wpct(s, s + d)}"></div>`).join('')}<div class="blk sleep" style="left:${pct(BED() - 30)};right:0;top:3px;bottom:3px;padding:0" title="Sommeil"></div></div>
     <div class="lane">${ts.map(t => `${t.trajet ? `<div class="blk trajet" style="left:${pct(t.start - t.trajet)};width:${wpct(0, t.trajet)}" title="Trajet ${t.trajet} min"></div>` : ''}<button class="blk ${t.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(t.cat)}" style="left:${pct(t.start)};width:calc(${wpct(t.start, t.start + t.dur)} - 3px);${blkStyle(t)}" data-act="sel" data-id="${t.id}" title="${esc(t.title)} · ${hm(t.start)}">${esc(t.title)}${impMark(t)}<small>${hm(t.start)} · ${dur(t.dur)}</small></button>`).join('')}
     ${k === TODAY() && nowMin() > WAKE() && nowMin() < BED() ? `<div class="now" style="left:${pct(nowMin())}"></div>` : ''}</div>
     <div class="efade" style="background:${energyGradient('90deg', 'var(--surf)', 85, 8)}" role="img" aria-label="Énergie de la journée : pic de 9 h à 11 h 30, creux de 13 h à 14 h 30"></div>
@@ -348,7 +354,7 @@ function todoView(t) {
     <div class="top" style="gap:6px"><span class="tag" style="color:color-mix(in srgb, ${c.color} 80%, var(--ink));background:color-mix(in srgb, ${c.color} 16%, var(--surf))">${esc(c.name)}</span>${t.occ || t.parent ? `<span class="tag">↻ ${esc(recLabel((findTask(t.master || t.parent) || {}).rec))}</span>` : ''}${!t.movable ? '<span class="tag">non déplaçable</span>' : ''}${t.importance === 3 ? '<span class="tag" style="color:#FB923C">importance haute</span>' : t.importance === 1 ? '<span class="tag">importance basse</span>' : ''}${t.assigned ? `<span class="tag">confiée à ${esc(t.assigned)}</span>` : ''}<span class="muted small ml">${t.subs.length ? done + '/' + t.subs.length + ' faites' : ''}</span></div>
     <h2 style="font-size:19px">${esc(t.title)}</h2>
     <div class="muted small">${dayLabel(t.date)} · ${hm(t.start)} → ${hm(t.start + t.dur)}${t.reminders && t.reminders.length ? ' · rappel ' + t.reminders.map(r => r >= 60 ? r / 60 + ' h' : r + ' min').join(', ') + ' avant' : ''}</div>
-    ${t.lieu ? `<div class="small ink2">${esc(t.lieu)} · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b></div>` : ''}
+    ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${t.trajet ? ` · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b>` : ''}</span>${wazeBtn(t.lieu)}</div>` : ''}
     <div class="top" style="gap:8px"><span class="ink2">Durée</span><span class="step"><button aria-label="Moins 5 minutes" data-act="dur" data-id="${t.id}" data-d="-5">−</button><span>${dur(t.dur)}</span><button aria-label="Plus 5 minutes" data-act="dur" data-id="${t.id}" data-d="5">+</button></span>
     ${p && Math.abs(p.v - t.dur) >= 5 ? `<span class="muted small">tes ${p.n} dernières fois : ${dur(p.v)}</span><button class="btn sm" data-act="usep" data-id="${t.id}" data-v="${p.v}">Passer à ${dur(p.v)}</button>` : p ? `<span class="muted small">calée sur tes ${p.n} dernières fois</span>` : ''}</div>
     ${t.subs.length ? `<div class="todo">${t.subs.map((s, i) => `<label><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-act="sub" data-id="${t.id}" data-i="${i}"><span class="${s.done ? 'ok' : ''}">${esc(s.t)}</span><span class="d">${s.done && s.real ? s.real + ' / ' : ''}${s.d} min</span></label>`).join('')}</div>` : ''}
@@ -375,7 +381,7 @@ function timerView(t, size) {
     </div></div>`;
 }
 function currentTask() {
-  const T = TODAY(), n = nowMin(), ts = dayTasks(T);
+  const T = TODAY(), n = nowMin(), ts = timed(T);
   if (S.run) { const r = findTask(S.run.id); if (r) return r; S.run = null; }
   if (S.sel) { const s = findTask(S.sel); if (s && s.date === T) return s; }
   return ts.find(t => t.status === 'prevue' && t.start <= n && t.start + t.dur >= n) || ts.find(t => t.status === 'prevue' && t.start > n) || ts.find(t => t.status === 'prevue') || ts[ts.length - 1];
@@ -405,7 +411,7 @@ const whenLabel = (i, k) => i === 0 ? 'aujourd’hui' : i === 1 ? 'demain' : i <
 function vDashboard() {
   const T = TODAY(), d = new Date(), cur = currentTask(), pend = pending(), L = load(T);
   const plans = pend.slice(0, 4).map(t => { const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5); return { t, rest, s: suggest(rest, t.energy, t.id, 7, t.importance)[0] }; });
-  const nm = nowMin(), go = dayTasks(T).find(t => t.trajet && t.status === 'prevue' && t.start - t.trajet > nm - 5);
+  const nm = nowMin(), go = timed(T).find(t => t.trajet && t.status === 'prevue' && t.start - t.trajet > nm - 5);
   const up = upcomingList(6);
   const empty = !S.tasks.length;
   return `<div class="top"><div><div class="muted small">${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</div><h1>${tr('hello')}${S.user || S.userName ? ' ' + esc((S.user && S.user.name) || S.userName) : ''}, ${tr('day')}</h1></div>
@@ -416,7 +422,7 @@ function vDashboard() {
   <div class="row" style="align-items:stretch">
     <section class="card col" style="flex:1.3 1 380px;gap:12px">${cur ? todoView(cur) + `<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:auto" data-timerbox>${timerView(cur, 72)}</div>` : `<div class="empty">${empty ? 'Ton planning est vide.<br><br><button class="btn pri" data-act="add">Ajouter ma première tâche</button>' : 'Rien de prévu pour le reste de la journée.'}</div>`}</section>
     <div class="col" style="flex:1 1 300px;max-width:440px">
-      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span></section>` : ''}
+      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span><div style="margin-top:10px">${wazeBtn(go.lieu)}</div></section>` : ''}
       <section class="card col" style="gap:10px"><div class="top"><b>À venir</b><a href="#annee" class="small muted ml" style="text-decoration:none">Voir l’année →</a></div>
         ${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${whenLabel(x.i, x.k)}</span></div>`).join('') || '<span class="muted">Rien dans les 3 prochains mois.</span>'}</section>
       ${plans.length ? `<section class="card col" style="gap:8px"><b>${plans.length} tâche(s) en retard à reporter</b>
@@ -428,16 +434,16 @@ function vDashboard() {
 }
 const DAYH = 40;
 function vJournee() {
-  const k = S.day, d = parseKey(k), ts = dayTasks(k).filter(t => catOf(t.cat).show), sel = (S.sel && findTask(S.sel) && findTask(S.sel).date === k ? findTask(S.sel) : null) || ts.find(t => t.status !== 'faite') || ts[0];
+  const k = S.day, d = parseKey(k), ts = timed(k).filter(t => catOf(t.cat).show), adt = allDayOn(k).filter(t => catOf(t.cat).show), sel = (S.sel && findTask(S.sel) && findTask(S.sel).date === k ? findTask(S.sel) : null) || ts.find(t => t.status !== 'faite') || ts[0];
   const y = m => (m - WAKE()) / 60 * DAYH, H = (BED() - WAKE()) / 60 * DAYH;
   const hrs = []; for (let h = Math.ceil(WAKE() / 60); h <= BED() / 60; h += 2) hrs.push(`<span style="top:${y(h * 60) - 6}px">${pad(h)}h</span>`);
   const li = longItems(k), ev = dayEvents(k);
   const bg = `repeating-linear-gradient(180deg,var(--line) 0 1px,transparent 1px ${DAYH}px),linear-gradient(90deg,transparent 0%,var(--surf) 70%),${energyGradient('180deg', 'var(--surf)', 10, 0)}`;
-  return `<div class="top"><button class="ibtn" aria-label="Jour précédent" data-act="day" data-d="-1">‹</button><h1>${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</h1><button class="ibtn" aria-label="Jour suivant" data-act="day" data-d="1">›</button>${k !== TODAY() ? '<button class="btn sm" data-act="today">Aujourd’hui</button>' : ''}<span class="chipline">${ev.map(chip).join('')}</span><span class="muted small hideM ml">Clique un créneau vide pour ajouter une tâche</span><button class="btn pri" data-act="add" data-day="${k}">${tr('add')}</button></div>
+  return `<div class="top"><button class="ibtn" aria-label="Jour précédent" data-act="day" data-d="-1">‹</button><h1>${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</h1><button class="ibtn" aria-label="Jour suivant" data-act="day" data-d="1">›</button>${k !== TODAY() ? '<button class="btn sm" data-act="today">Aujourd’hui</button>' : ''}<span class="chipline">${adt.map(adChip).join('')}${ev.map(chip).join('')}</span><span class="muted small hideM ml">Clique un créneau vide pour ajouter une tâche</span><button class="btn pri" data-act="add" data-day="${k}">${tr('add')}</button></div>
   <div class="dayw"><section class="card tl"><div class="tlh" style="height:${H}px">${hrs.join('')}</div>
     <div class="estrip" style="height:${H}px;background:${energyGradient('180deg', 'var(--surf)', 85, 8)}" role="img" aria-label="Énergie de la journée"></div>
     <div class="tlc" data-tl="${k}" style="height:${H}px;background:${bg}">
-    ${MEALS.map(([s, dd, n]) => `<div class="blk meal" style="top:${y(s)}px;height:${dd / 60 * DAYH - 2}px">${n} · ${hm(s)}</div>`).join('')}
+    ${MEALS().map(([s, dd, n]) => `<div class="blk meal" style="top:${y(s)}px;height:${dd / 60 * DAYH - 2}px">${n} · ${hm(s)}</div>`).join('')}
     <div class="blk sleep" style="top:${y(BED() - 30)}px;height:${DAYH / 2}px">Sommeil · ${hm(BED())}</div>
     ${(() => { const oc = overlapCols(ts); return ts.map(t => { const h = Math.max(22, t.dur / 60 * DAYH - 2), small = h < 36; return `${t.trajet ? `<div class="blk trajet" style="top:${y(t.start - t.trajet)}px;height:${t.trajet / 60 * DAYH}px;border-radius:6px 6px 0 0"></div>` : ''}<button class="blk ${t.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(t.cat)}" style="top:${y(t.start)}px;height:${h}px;padding:${small ? '3px 10px' : '7px 10px'};${colStyle(oc, t.id, 2)}${blkStyle(t)};${sel && sel.id === t.id ? 'box-shadow:0 0 0 2px var(--accInk)' : ''}" data-act="sel" data-id="${t.id}"><b>${esc(t.title)}</b>${impMark(t)}${small ? ` <span class="ink2 small">· ${hm(t.start)}${!t.movable ? ' · fixe' : ''}</span>` : `<small>${hm(t.start)} → ${hm(t.start + t.dur)} · ${dur(t.dur)}${!t.movable ? ' · ne bouge pas' : ''}${t.status === 'encours' ? ' · en cours' : ''}${t.occ ? ' · ↻' : ''}</small>`}</button>`; }).join(''); })()}
     ${k === TODAY() && nowMin() > WAKE() && nowMin() < BED() ? `<div style="position:absolute;left:-8px;right:0;top:${y(nowMin())}px;border-top:2px solid var(--accInk);pointer-events:none"></div>` : ''}
@@ -453,8 +459,8 @@ function vSemaine() {
   const days = weekDays(), ks = days.map(key), WH = 30;
   const y = m => (m - WAKE()) / 60 * WH, H = (BED() - WAKE()) / 60 * WH;
   const hrs = []; for (let h = Math.ceil(WAKE() / 60); h <= BED() / 60 - 1; h += 3) hrs.push(`<span style="position:absolute;right:0;top:${y(h * 60)}px;font-size:11px;color:var(--mute)">${pad(h)}h</span>`);
-  const tot = {}; ks.forEach(k => dayTasks(k).forEach(x => tot[x.cat] = (tot[x.cat] || 0) + x.dur));
-  const labels = {}; ks.forEach((k, i) => [...longItems(k), ...dayEvents(k)].forEach(x => { (labels[x.t] = labels[x.t] || { c: x.c, days: [] }).days.push(i); }));
+  const tot = {}; ks.forEach(k => timed(k).forEach(x => tot[x.cat] = (tot[x.cat] || 0) + x.dur));
+  const labels = {}; ks.forEach((k, i) => [...longItems(k), ...dayEvents(k), ...allDayOn(k).filter(t => catOf(t.cat).show).map(t => ({ t: t.title, c: catOf(t.cat).color }))].forEach(x => { (labels[x.t] = labels[x.t] || { c: x.c, days: [] }).days.push(i); }));
   const L = Object.entries(labels);
   const bg = `repeating-linear-gradient(180deg,var(--line) 0 1px,transparent 1px ${WH}px),${energyGradient('180deg', 'var(--surf)', 9, 0)}`;
   return `<div class="top"><button class="ibtn" aria-label="Semaine précédente" data-act="week" data-d="-1">‹</button><h1>Du ${days[0].getDate()} ${MC[days[0].getMonth()]} au ${days[6].getDate()} ${MC[days[6].getMonth()]}</h1><button class="ibtn" aria-label="Semaine suivante" data-act="week" data-d="1">›</button>${S.weekOff ? '<button class="btn sm" data-act="thisweek">Cette semaine</button>' : ''}
@@ -463,10 +469,10 @@ function vSemaine() {
   ${L.length ? `<div class="allday"><div class="muted small" style="grid-column:1;grid-row:1 / ${L.length + 1};align-self:center">Périodes</div>${L.map(([t, o], r) => { const segs = []; o.days.forEach(i => { const l = segs[segs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else segs.push([i, i]); }); return segs.map(([a, b]) => `<div class="adbar" title="${esc(t)}" style="grid-row:${r + 1};grid-column:${a + 2} / ${b + 3};border-color:${o.c};background:color-mix(in srgb, ${o.c} 10%, var(--surf))">${esc(t)}</div>`).join(''); }).join('')}</div>` : ''}
   <div class="week"><div style="position:relative;margin-top:38px">${hrs.join('')}</div>
   ${days.map(d => { const k = key(d); return `<div style="display:flex;flex-direction:column;gap:6px"><button class="whead ${k === TODAY() ? 'today' : ''}" data-act="goday" data-k="${k}">${cap(JOURS[d.getDay()])} ${d.getDate()}</button><div class="wcol" data-tl="${k}" data-scale="${WH}" style="height:${H}px;background:${bg}">
-    ${MEALS.map(([s, dd]) => `<div class="blk meal" style="top:${y(s)}px;height:${dd / 60 * WH}px;padding:0;left:0;right:0;opacity:.6"></div>`).join('')}
-    ${(() => { const wt = dayTasks(k).filter(t => catOf(t.cat).show), oc = overlapCols(wt); return wt.map(x => `<button class="blk ${x.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(x.cat)}" style="top:${y(x.start)}px;height:${Math.max(16, x.dur / 60 * WH - 1)}px;${colStyle(oc, x.id, 1)}${blkStyle(x)}" data-act="open" data-id="${x.id}" title="${esc(x.title)} · ${hm(x.start)}">${esc(x.title)}</button>`).join(''); })()}</div></div>`; }).join('')}</div>
+    ${MEALS().map(([s, dd]) => `<div class="blk meal" style="top:${y(s)}px;height:${dd / 60 * WH}px;padding:0;left:0;right:0;opacity:.6"></div>`).join('')}
+    ${(() => { const wt = timed(k).filter(t => catOf(t.cat).show), oc = overlapCols(wt); return wt.map(x => `<button class="blk ${x.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(x.cat)}" style="top:${y(x.start)}px;height:${Math.max(16, x.dur / 60 * WH - 1)}px;${colStyle(oc, x.id, 1)}${blkStyle(x)}" data-act="open" data-id="${x.id}" title="${esc(x.title)} · ${hm(x.start)}">${esc(x.title)}</button>`).join(''); })()}</div></div>`; }).join('')}</div>
   <p class="muted small" style="margin:10px 0 0">Clique un créneau vide pour ajouter une tâche, un jour pour l’ouvrir. Fond en fondu : ton énergie.</p></section>
-  <div class="agenda">${days.map(d => { const k = key(d), li = [...longItems(k), ...dayEvents(k)], ts = dayTasks(k).filter(t => catOf(t.cat).show); return `<section class="card col" style="gap:8px;${k === TODAY() ? 'border-color:var(--accInk)' : ''}"><div class="top"><button class="num" style="font-size:15px" data-act="goday" data-k="${k}">${cap(JOURSL[d.getDay()])} ${d.getDate()}</button><button class="btn sm ml" data-act="addday" data-k="${k}">+ Ajouter</button></div>${li.length ? `<div class="chipline">${li.map(chip).join('')}</div>` : ''}${ts.map(x => `<button class="top" style="gap:10px;text-align:left;padding:6px 0;flex-wrap:nowrap" data-act="open" data-id="${x.id}"><span class="dot" style="background:${catOf(x.cat).color}"></span><span class="muted small" style="width:44px;flex:none">${hm(x.start)}</span><span class="${x.status === 'faite' ? 'done' : ''}" style="flex:1">${esc(x.title)}</span><span class="muted small">${dur(x.dur)}</span></button>`).join('') || '<span class="muted small">Journée libre</span>'}</section>`; }).join('')}</div>`;
+  <div class="agenda">${days.map(d => { const k = key(d), li = [...longItems(k), ...dayEvents(k)], ts = dayTasks(k).filter(t => catOf(t.cat).show); return `<section class="card col" style="gap:8px;${k === TODAY() ? 'border-color:var(--accInk)' : ''}"><div class="top"><button class="num" style="font-size:15px" data-act="goday" data-k="${k}">${cap(JOURSL[d.getDay()])} ${d.getDate()}</button><button class="btn sm ml" data-act="addday" data-k="${k}">+ Ajouter</button></div>${li.length ? `<div class="chipline">${li.map(chip).join('')}</div>` : ''}${ts.map(x => `<button class="top" style="gap:10px;text-align:left;padding:6px 0;flex-wrap:nowrap" data-act="open" data-id="${x.id}"><span class="dot" style="background:${catOf(x.cat).color}"></span><span class="muted small" style="width:44px;flex:none">${x.allDay ? 'Journée' : hm(x.start)}</span><span class="${x.status === 'faite' ? 'done' : ''}" style="flex:1">${esc(x.title)}</span><span class="muted small">${dur(x.dur)}</span></button>`).join('') || '<span class="muted small">Journée libre</span>'}</section>`; }).join('')}</div>`;
 }
 const ZONES = [{ v: 'A', label: 'Zone A · Lyon, Bordeaux, Grenoble…' }, { v: 'B', label: 'Zone B · Lille, Nantes, Strasbourg…' }, { v: 'C', label: 'Zone C · Paris, Toulouse, Montpellier…' }];
 function filtersPanel() {
@@ -561,7 +567,8 @@ function vReglages() {
   <section class="card"><h2>Mon rythme et mes rappels</h2>
     <div class="set"><span class="grow">Lever</span><div style="width:130px">${sel('wake', S.rhythm.wake, timeOptions(300, 660, 15), v => { S.rhythm.wake = +v; save(); render(); })}</div></div>
     <div class="set"><span class="grow">Coucher</span><div style="width:130px">${sel('bed', S.rhythm.bed, timeOptions(1200, 1440, 15).map(o => ({ ...o, label: o.v === 1440 ? '00:00' : o.label })), v => { S.rhythm.bed = +v; save(); render(); })}</div></div>
-    <div class="set"><span class="grow">Repas protégés</span><span class="muted">07:30 · 12:30 · 19:30</span></div>
+    ${mealsCfg().map((m, i) => `<div class="set"><span class="grow">${MEALS_DEF[i][2]}</span><div class="row" style="gap:8px;flex-wrap:nowrap"><div style="width:110px">${sel('meal' + i, m.s, timeOptions(i === 0 ? 300 : i === 1 ? 600 : 1020, i === 0 ? 600 : i === 1 ? 900 : 1320, 15), v => { const c = mealsCfg().map(x => ({ ...x })); c[i].s = +v; S.rhythm.meals = c; save(); render(); })}</div><div style="width:130px">${sel('meald' + i, m.d, [{ v: 0, label: 'Pas de repas' }, { v: 15, label: '15 min' }, { v: 30, label: '30 min' }, { v: 45, label: '45 min' }, { v: 60, label: '1 h' }, { v: 90, label: '1 h 30' }], v => { const c = mealsCfg().map(x => ({ ...x })); c[i].d = +v; S.rhythm.meals = c; save(); render(); })}</div></div></div>`).join('')}
+    <div class="muted small" style="padding:4px 0 8px">Tempo ne propose jamais de tâche pendant tes repas. Choisis « Pas de repas » pour libérer ce créneau.</div>
     <div class="set"><span class="grow">Rappel par défaut des nouvelles tâches</span><div style="width:210px">${sel('defrem', String(S.notif.def ?? 15).replace(/^$/, '0'), REM, v => { S.notif.def = v; save(); render(); })}</div></div>
     <div class="set"><span class="grow">Rappel des anniversaires</span><div style="width:210px">${sel('bday', S.notif.birthdays, [{ v: 0, label: 'Le jour même' }, { v: 1, label: 'La veille' }, { v: 3, label: '3 jours avant' }, { v: 7, label: 'Une semaine avant' }], v => { S.notif.birthdays = +v; save(); render(); })}</div></div>
     <div class="set"><span class="grow">Notifications du navigateur<div class="muted small">${np === 'granted' ? 'Activées. Elles s’affichent tant que Tempo est ouvert dans un onglet ou installé.' : np === 'denied' ? 'Bloquées dans les réglages du navigateur.' : np === 'unsupported' ? 'Non prises en charge par ce navigateur.' : 'Pour recevoir les rappels 1 h et 15 min avant.'}</div></span>${np === 'default' ? '<button class="btn sm pri" data-act="notifperm">Activer</button>' : ''}</div></section>
@@ -573,14 +580,14 @@ function doneIn(fromK, toK) { return S.tasks.filter(t => !t.rec && t.status === 
 function vStats() {
   const range = S.statsRange, T = TODAY(), from = key(addDays(new Date(), -(range - 1)));
   const done = doneIn(from, T), planned = S.tasks.filter(t => !t.rec && t.date >= from && t.date <= T);
-  const total = done.reduce((a, t) => a + (t.real || t.dur), 0);
-  const byCat = S.cats.map(c => ({ c, m: done.filter(t => t.cat === c.id).reduce((a, t) => a + (t.real || t.dur), 0) })).filter(x => x.m > 0).sort((a, b) => b.m - a.m);
+  const total = done.reduce((a, t) => a + (t.real || (t.allDay ? 0 : t.dur)), 0);
+  const byCat = S.cats.map(c => ({ c, m: done.filter(t => t.cat === c.id).reduce((a, t) => a + (t.real || (t.allDay ? 0 : t.dur)), 0) })).filter(x => x.m > 0).sort((a, b) => b.m - a.m);
   const withReal = done.filter(t => t.real && t.est);
   const ok = withReal.filter(t => Math.abs(t.real - t.est) / t.est <= 0.15).length;
   const fam = {}; withReal.forEach(t => { const f = family(t.title); (fam[f] = fam[f] || { title: t.title, n: 0, est: 0, real: 0 }); fam[f].n++; fam[f].est += t.est; fam[f].real += t.real; });
   const fams = Object.values(fam).filter(f => f.n >= 1).map(f => ({ ...f, gap: (f.real - f.est) / f.est })).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, 8);
   const weeks = []; const mon = addDays(new Date(), -((new Date().getDay() + 6) % 7));
-  for (let i = 11; i >= 0; i--) { const a = addDays(mon, -7 * i), b = addDays(a, 6); weeks.push({ a, m: doneIn(key(a), key(b)).reduce((s, t) => s + (t.real || t.dur), 0) }); }
+  for (let i = 11; i >= 0; i--) { const a = addDays(mon, -7 * i), b = addDays(a, 6); weeks.push({ a, m: doneIn(key(a), key(b)).reduce((s, t) => s + (t.real || (t.allDay ? 0 : t.dur)), 0) }); }
   const maxCat = Math.max(1, ...byCat.map(x => x.m)), maxW = Math.max(60, ...weeks.map(w => w.m));
   const mainEl = $('#main'), cs = mainEl ? getComputedStyle(mainEl) : null, inner = mainEl ? mainEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 900;
   const cols = Math.max(1, Math.floor((inner + 16) / 346)), W = Math.max(280, Math.round((inner - 16 * (cols - 1)) / cols - 38)), Wf = Math.max(280, Math.round(inner - 38)), BH = 22;
@@ -608,8 +615,8 @@ function openTask(pre) {
   pre = pre || {};
   const t = pre.id ? findTask(pre.id) : null, master = t && (t.occ || t.parent) ? findTask(t.master || t.parent) : t && t.rec ? t : null;
   const defRem = String(S.notif.def ?? '15');
-  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', lieu: t.lieu, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
-    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, lieu: '', trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '30/5' };
+  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, allDay: !!t.allDay, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', lieu: t.lieu, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
+    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, lieu: '', trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '30/5' };
   if (!t) { const p = M.title && proposed(M.title, M.d); if (p && !pre.d) M.d = p.v; if (M.mat == null) M.mat = firstFree(M.mday, M.d); }
   renderModal();
 }
@@ -626,7 +633,7 @@ const CATOPTS = () => [...S.cats.map(c => ({ v: c.id, label: c.name, sw: c.color
 function taskModal() {
   const p = M.title ? proposed(M.title, M.d) : null, ign = M.id ? (M.id.split('@')[0]) : null;
   const sl = M.mode === 'sugg' ? suggest(M.d, M.energy, ign, 7, M.importance) : []; M.slots = sl;
-  const cf = M.mode === 'manual' && conflict(M.mday, M.mat, M.d, M.id);
+  const cf = M.allDay ? (x => x ? [x.start, x.start + x.dur, true, x.title] : null)(timed(M.mday).find(x => x.id !== M.id && x.master !== M.id)) : M.mode === 'manual' && conflict(M.mday, M.mat, M.d, M.id);
   const pick = M.mode === 'manual' ? { k: M.mday, s: M.mat } : sl[M.pick];
   const nc = M.newCat;
   const r = M.rec;
@@ -634,7 +641,8 @@ function taskModal() {
     ${M.id && (M.scope === 'one' || M.recurring) && findTask(M.id) && (findTask(M.id).occ || findTask(M.id).parent) ? `<div class="seg" role="group" aria-label="Portée de la modification"><button type="button" data-act="mscope" data-v="one" aria-pressed="${M.scope === 'one'}">Cette fois</button><button type="button" data-act="mscope" data-v="all" aria-pressed="${M.scope === 'all'}">Toute la série</button></div>` : ''}
     <label class="f">Titre<input class="inp" name="title" value="${esc(M.title)}" maxlength="120" required data-live="title" autocomplete="off"></label>
     <div class="row" style="gap:10px"><div class="f" style="flex:1 1 180px">Catégorie${nc ? '' : sel('mcat', M.cat, CATOPTS(), v => { if (v === '__new') { M.newCat = { name: '', color: freeColors()[0] || PALETTE[0] }; } else M.cat = v; renderModal(); })}</div>
-      <div class="f" style="flex:1 1 150px">Durée<span class="step" style="align-self:flex-start"><button type="button" aria-label="Moins 5 minutes" data-act="md" data-d="-5">−</button><span>${dur(M.d)}</span><button type="button" aria-label="Plus 5 minutes" data-act="md" data-d="5">+</button></span></div></div>
+      <div class="f" style="flex:1 1 150px">Durée${M.allDay ? '<span class="field" style="pointer-events:none">Toute la journée</span>' : `<span class="step" style="align-self:flex-start"><button type="button" aria-label="Moins 5 minutes" data-act="md" data-d="-5">−</button><span>${dur(M.d)}</span><button type="button" aria-label="Plus 5 minutes" data-act="md" data-d="5">+</button></span>`}</div></div>
+    <div class="set" style="padding:4px 0;border:0"><span class="grow">Toute la journée<div class="muted small">${M.allDay ? 'Le jour entier est réservé : rien d’autre n’y sera proposé.' : 'Pour un salon, un déménagement, une journée off…'}</div></span><button type="button" class="switch" role="switch" aria-checked="${M.allDay}" data-act="mallday" aria-label="Toute la journée"></button></div>
     ${nc ? `<div class="card col" style="gap:10px;background:var(--field);padding:12px"><div class="top"><b class="small">Nouvelle catégorie</b><button type="button" class="ml small muted" data-act="cancelcat">Annuler</button></div><input class="inp" data-live="ncname" maxlength="40" placeholder="Nom, par exemple Famille" value="${esc(nc.name)}" aria-label="Nom de la catégorie"><div class="sw" role="group" aria-label="Couleur">${PALETTE.map(c => { const taken = S.cats.some(x => x.color.toLowerCase() === c.toLowerCase()); return `<button type="button" style="background:${c}" aria-label="${c}${taken ? ', déjà prise' : ''}" aria-pressed="${nc.color === c}" ${taken ? 'disabled' : ''} data-act="nccolor" data-c="${c}"></button>`; }).join('')}</div><span class="muted small">Les couleurs déjà prises sont grisées.</span></div>` : ''}
     ${p ? `<div class="muted small" style="margin-top:-6px">Proposé ${dur(p.v)} d’après tes ${p.n} dernières fois. Tu restes libre de changer.</div>` : ''}
     <div class="row" style="gap:16px;align-items:center"><div class="f">Importance<div class="chips">${[[1, 'Basse'], [2, 'Normale'], [3, 'Haute']].map(([v, l]) => `<button type="button" data-act="mimp" data-v="${v}" aria-pressed="${M.importance === v}">${l}</button>`).join('')}</div></div>
@@ -650,16 +658,17 @@ function taskModal() {
       <span class="muted small">À partir du ${parseKey(M.mode === 'manual' ? M.mday : (pick ? pick.k : M.mday)).getDate()} ${MOIS[parseKey(M.mode === 'manual' ? M.mday : (pick ? pick.k : M.mday)).getMonth()]} · ${esc(recLabel(r))}</span></div>` : ''}
     <div class="row" style="gap:10px"><div class="f" style="flex:1 1 200px">Rappel${sel('mrem', M.reminders, REM, v => { M.reminders = v; renderModal(); })}</div><div class="f" style="flex:1 1 200px">Séquence de travail${sel('mseq', M.seq, [{ v: '30/5', label: '30 min · 5 min de pause' }, { v: '25/5', label: '25 · 5' }, { v: '50/10', label: '50 · 10' }, { v: '0/0', label: 'Sans séquence' }], v => { M.seq = v; renderModal(); })}</div></div>
     <div class="row" style="gap:10px"><label class="f" style="flex:2 1 180px">Lieu (facultatif)<input class="inp" data-live="lieu" maxlength="120" value="${esc(M.lieu)}" placeholder="ex. Cabinet dentaire"></label><label class="f" style="flex:1 1 100px">Trajet (min)<input class="inp" data-live="trajet" type="number" inputmode="numeric" min="0" max="240" step="5" value="${M.trajet}"></label></div>
-    <div class="seg" role="group" aria-label="Choix du créneau"><button type="button" data-act="mmode" data-v="sugg" aria-pressed="${M.mode === 'sugg'}">Créneaux suggérés</button><button type="button" data-act="mmode" data-v="manual" aria-pressed="${M.mode === 'manual'}">Choisir moi-même</button></div>
+    ${M.allDay ? '' : `<div class="seg" role="group" aria-label="Choix du créneau"><button type="button" data-act="mmode" data-v="sugg" aria-pressed="${M.mode === 'sugg'}">Créneaux suggérés</button><button type="button" data-act="mmode" data-v="manual" aria-pressed="${M.mode === 'manual'}">Choisir moi-même</button></div>`}
     ${M.mode === 'sugg' ? `<div class="col" style="gap:8px">${sl.map((s, i) => `<button type="button" class="slot" data-act="mpick" data-i="${i}" aria-pressed="${i === M.pick}"><b>${dayLabel(s.k)} ${hm(s.s)} → ${hm(s.s + M.d)}</b>${i === 0 ? ' <span class="small link">· recommandé</span>' : ''}<div class="muted small">${cap(s.why)}</div></button>`).join('') || '<div class="muted">Aucun créneau libre sur 7 jours : choisis toi-même.</div>'}</div>`
-    : `<div class="row" style="gap:10px"><div class="f" style="flex:1 1 220px">Jour${datef('mday', M.mday, v => { M.mday = v; renderModal(); })}</div><div class="f" style="flex:1 1 160px">Heure${sel('mat', M.mat, timeSelOpts(M.mday, M.d, M.id), v => { M.mat = +v; renderModal(); })}</div></div>${availStrip(M.mday, M.mat, M.d, M.id)}<div class="small" style="color:${cf ? '#EA580C' : 'var(--accInk)'}">${cf ? 'Chevauche « ' + esc(cf[3]) + ' » (' + hm(cf[0]) + '–' + hm(cf[1]) + '). Tu peux quand même planifier.' : 'Créneau libre.'}</div>`}
-    <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri" ${pick ? '' : 'disabled'}>${M.id ? 'Enregistrer' : 'Planifier' + (pick ? ' ' + dayLabel(pick.k).toLowerCase() + ' à ' + hm(pick.s) : '')}</button></div></form>`;
+    : `<div class="row" style="gap:10px"><div class="f" style="flex:1 1 220px">Jour${datef('mday', M.mday, v => { M.mday = v; renderModal(); })}</div>${M.allDay ? '' : `<div class="f" style="flex:1 1 160px">Heure${sel('mat', M.mat, timeSelOpts(M.mday, M.d, M.id), v => { M.mat = +v; renderModal(); })}</div>`}</div>${M.allDay ? '' : availStrip(M.mday, M.mat, M.d, M.id)}<div class="small" style="color:${cf ? '#EA580C' : 'var(--accInk)'}">${cf ? 'Chevauche « ' + esc(cf[3]) + ' » (' + hm(cf[0]) + '–' + hm(cf[1]) + '). Tu peux quand même planifier.' : 'Créneau libre.'}</div>`}
+    <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri" ${pick ? '' : 'disabled'}>${M.id ? 'Enregistrer' : 'Planifier' + (pick ? ' ' + dayLabel(pick.k).toLowerCase() + (M.allDay ? ', toute la journée' : ' à ' + hm(pick.s)) : '')}</button></div></form>`;
 }
 function saveTaskModal(title) {
   const pick = M.mode === 'manual' ? { k: M.mday, s: M.mat } : M.slots[M.pick]; if (!pick) return;
   if (M.newCat) { const n = M.newCat.name.trim(); if (!n) { toast('Donne un nom à la nouvelle catégorie'); return; } const c = { id: uid(), name: n.slice(0, 40), color: M.newCat.color, show: true }; S.cats.push(c); M.cat = c.id; M.newCat = null; }
   const rem = M.reminders === '0' ? [] : M.reminders.split(',').map(Number);
-  const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, reminders: rem, lieu: M.lieu.slice(0, 120), trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
+  if (M.allDay) pick.s = WAKE();
+  const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, allDay: !!M.allDay, reminders: rem, lieu: M.lieu.slice(0, 120), trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
   const rec = M.recurring ? { freq: M.rec.freq, every: M.rec.every || 1, days: M.rec.freq === 'weekly' ? (M.rec.days.length ? M.rec.days : [parseKey(pick.k).getDay()]) : [], until: M.rec.until && M.rec.until >= pick.k ? M.rec.until : null } : null;
   let t;
   if (M.id) {
@@ -672,7 +681,7 @@ function saveTaskModal(title) {
   }
   S.sel = rec && !M.id ? t.id + '@' + pick.k : t.id; S.day = pick.k;
   closeModal(); save(); render();
-  toast(`« ${t.title} » ${M && M.id ? 'modifiée' : 'planifiée ' + dayLabel(pick.k).toLowerCase() + ' à ' + hm(pick.s)}${rec ? ' · ' + recLabel(rec) : ''}`);
+  toast(`« ${t.title} » ${M && M.id ? 'modifiée' : 'planifiée ' + dayLabel(pick.k).toLowerCase() + (t.allDay ? ', toute la journée' : ' à ' + hm(pick.s))}${rec ? ' · ' + recLabel(rec) : ''}`);
 }
 function renderModal() {
   const L = $('#layer');
@@ -749,7 +758,7 @@ async function api(path, opts = {}) {
   return data;
 }
 async function detectApi() {
-  try { const me = await api('/me'); API.ok = true; API.google = !!me.google; if (me.user) { S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email }; await pullState(); fetchInbox(); } else S.user = null; }
+  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.ok = true; API.google = !!me.google; if (me.user) { S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email }; await pullState(); fetchInbox(); } else S.user = null; }
   catch (e) { API.ok = e.status > 0 && e.status !== 503; }
 }
 const syncable = () => { const o = { ...S }; delete o.run; delete o.sel; delete o.user; return o; };
@@ -765,12 +774,12 @@ async function pullState() {
 async function fetchInbox() { try { const r = await api('/inbox'); let n = 0; (r.items || []).forEach(x => { if (!S.inbox.some(i => i.id === x.id)) { S.inbox.push(x); n++; } }); if (n) { save(true); render(); } } catch (e) { } }
 
 // ---------------------------------------------------------------- rappels
-function fireNotif(title, body, tag) {
+function fireNotif(title, body, tag, lieu) {
   toast(title + (body ? ' · ' + body : ''));
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const opts = { body, tag, icon: '/assets/icons/icon-192.png', badge: '/assets/icons/icon-192.png' };
+  const opts = { body, tag, icon: '/assets/icons/icon-192.png', badge: '/assets/icons/icon-192.png', data: lieu ? { waze: wazeUrl(lieu) } : {}, actions: lieu ? [{ action: 'waze', title: 'Y aller avec Waze' }] : [] };
   if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, opts)).catch(() => { });
-  else try { new Notification(title, opts); } catch (e) { }
+  else try { const { actions, ...o } = opts; new Notification(title, o); } catch (e) { }
 }
 function checkReminders() {
   const now = new Date(), nm = nowMin(), T = TODAY(), Tm = key(addDays(now, 1));
@@ -778,7 +787,7 @@ function checkReminders() {
   for (const k of [T, Tm]) for (const t of dayTasks(k)) for (const r of (t.reminders || [])) {
     if (t.status === 'faite') continue;
     const fire = (k === T ? 0 : 1440) + t.start - (t.trajet || 0) - r, id = t.id + '|' + k + '|' + r;
-    if (nm >= fire && nm < fire + 3 && !S.notified[id]) { S.notified[id] = T; changed = true; fireNotif(t.title, `${r >= 1440 ? 'demain' : r >= 60 ? 'dans ' + r / 60 + ' h' : 'dans ' + r + ' min'} · ${hm(t.start)}${t.trajet ? ' · pars à ' + hm(t.start - t.trajet) : ''}`, id); }
+    if (nm >= fire && nm < fire + 3 && !S.notified[id]) { S.notified[id] = T; changed = true; fireNotif(t.title, `${r >= 1440 ? 'demain' : r >= 60 ? 'dans ' + r / 60 + ' h' : 'dans ' + r + ' min'} · ${hm(t.start)}${t.trajet ? ' · pars à ' + hm(t.start - t.trajet) : ''}`, id, t.lieu); }
   }
   if (nm >= 540 && !S.notified['bday|' + T]) { S.notified['bday|' + T] = T; changed = true; const k = key(addDays(now, S.notif.birthdays || 0)); S.events.filter(e => e.type === 'anniv' && e.date.slice(5) === k.slice(5)).forEach(e => fireNotif(e.title, S.notif.birthdays ? `dans ${S.notif.birthdays} jour(s)` : 'aujourd’hui', 'bday' + e.id)); }
   if (changed) { const lim = key(addDays(now, -3)); for (const x in S.notified) if (S.notified[x] < lim) delete S.notified[x]; save(true); }
@@ -794,7 +803,7 @@ function buildIcs(scope, cats, name) {
   const tasks = S.tasks.filter(t => scope !== 'cats' || cats.includes(t.cat));
   for (const t of tasks) {
     const end = t.start + t.dur, dEnd = end >= 1440 ? key(addDays(parseKey(t.date), 1)) : t.date;
-    L.push('BEGIN:VEVENT', 'UID:' + t.id + '@tempo', 'DTSTAMP:' + stamp, 'DTSTART:' + icsDT(t.date, t.start), 'DTEND:' + icsDT(dEnd, end % 1440), 'SUMMARY:' + icsText(scope === 'busy' ? 'Occupé' : t.title));
+    L.push('BEGIN:VEVENT', 'UID:' + t.id + '@tempo', 'DTSTAMP:' + stamp, ...(t.allDay ? ['DTSTART;VALUE=DATE:' + t.date.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + key(addDays(parseKey(t.date), 1)).replace(/-/g, '')] : ['DTSTART:' + icsDT(t.date, t.start), 'DTEND:' + icsDT(dEnd, end % 1440)]), 'SUMMARY:' + icsText(scope === 'busy' ? 'Occupé' : t.title));
     if (scope !== 'busy' && t.lieu) L.push('LOCATION:' + icsText(t.lieu));
     if (scope === 'busy') L.push('TRANSP:OPAQUE', 'CLASS:PRIVATE');
     if (t.rec) { const r = t.rec; L.push('RRULE:FREQ=' + ({ daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY' }[r.freq]) + (r.every > 1 ? ';INTERVAL=' + r.every : '') + (r.freq === 'weekly' && r.days.length ? ';BYDAY=' + r.days.map(d => BYDAY[d]).join(',') : '') + (r.until ? ';UNTIL=' + r.until.replace(/-/g, '') + 'T235959' : '')); (t.skip || []).forEach(k => L.push('EXDATE:' + icsDT(k, t.start))); }
@@ -985,7 +994,7 @@ document.addEventListener('click', e => {
     case 'del': deleteTask(id); return;
     case 'reportall': { let n = 0; pending().forEach(t => { const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5), s = suggest(rest, t.energy, t.id, 7, t.importance)[0]; if (s) { t.date = s.k; t.start = s.s; t.dur = rest; t.status = 'prevue'; t.subs = t.subs.filter(x => !x.done); n++; } }); toast(n + ' tâche(s) replacée(s) dans ton planning'); break; }
     case 'dismiss': S.dismissed.push(...pending().map(t => t.id)); break;
-    case 'lighten': { const c = dayTasks(TODAY()).filter(t => t.status === 'prevue' && t.movable && t.start > nowMin()).sort((a, b) => a.importance - b.importance || b.dur - a.dur)[0]; if (!c) { toast('Rien de déplaçable aujourd’hui'); return; } const s = suggest(c.dur, c.energy, c.id, 7, c.importance).find(x => x.k > TODAY()); if (s) { const m = mut(c.id); m.date = s.k; m.start = s.s; toast(`« ${c.title} » déplacée ${dayLabel(s.k).toLowerCase()} à ${hm(s.s)}`); } break; }
+    case 'lighten': { const c = timed(TODAY()).filter(t => t.status === 'prevue' && t.movable && t.start > nowMin()).sort((a, b) => a.importance - b.importance || b.dur - a.dur)[0]; if (!c) { toast('Rien de déplaçable aujourd’hui'); return; } const s = suggest(c.dur, c.energy, c.id, 7, c.importance).find(x => x.k > TODAY()); if (s) { const m = mut(c.id); m.date = s.k; m.start = s.s; toast(`« ${c.title} » déplacée ${dayLabel(s.k).toLowerCase()} à ${hm(s.s)}`); } break; }
     case 'newcat': M = { kind: 'cat' }; renderModal(); return;
     case 'editcat': M = { kind: 'cat', id }; renderModal(); return;
     case 'mcol': M.color = el.dataset.c; renderModal(); return;
@@ -995,6 +1004,7 @@ document.addEventListener('click', e => {
     case 'mimp': M.importance = +el.dataset.v; renderModal(); return;
     case 'men': M.energy = el.dataset.v; M.pick = 0; renderModal(); return;
     case 'mmov': M.movable = !M.movable; renderModal(); return;
+    case 'mallday': M.allDay = !M.allDay; if (M.allDay) { M.mode = 'manual'; M.movable = false; } renderModal(); return;
     case 'mrec': M.recurring = !M.recurring; if (M.recurring && M.mode === 'sugg') M.mode = 'manual'; renderModal(); return;
     case 'mscope': M.scope = el.dataset.v; renderModal(); return;
     case 'rday': { const d = +el.dataset.v, r = M.rec; r.days = r.days.includes(d) ? r.days.filter(x => x !== d) : [...r.days, d]; renderModal(); return; }

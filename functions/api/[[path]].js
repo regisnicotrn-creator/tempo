@@ -88,7 +88,7 @@ export async function onRequest(ctx) {
   const path = '/' + (params.path || []).join('/'), method = req.method, url = new URL(req.url);
   const appUrl = (env.APP_URL || url.origin).replace(/\/$/, '');
   try {
-    if (!env.DB) return err(503, 'Base de données non branchée');
+    if (!env.DB) return path === '/me' ? json({ user: null, google: false, db: false }) : err(503, 'Base de données non branchée');
     // Protection CSRF : les écritures exigent l'en-tête X-Tempo et la même origine.
     if (method !== 'GET' && method !== 'HEAD') {
       const origin = req.headers.get('Origin');
