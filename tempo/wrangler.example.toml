@@ -1,0 +1,18 @@
+# Configuration Cloudflare Pages (utilisée par "wrangler pages dev" en local
+# et lue par Cloudflare si tu choisis de la garder dans le dépôt).
+name = "tempo"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+
+# Base D1 : remplace database_id par l'identifiant affiché après
+#   npx wrangler d1 create tempo
+[[d1_databases]]
+binding = "DB"
+database_name = "tempo"
+database_id = "A-REMPLACER"
+
+[vars]
+APP_URL = "https://tempo.pages.dev"
+MAIL_FROM = "Tempo <bonjour@ton-domaine.fr>"
+# Les secrets (RESEND_API_KEY, GOOGLE_CLIENT_SECRET) ne vont JAMAIS ici :
+# en local dans .dev.vars, en ligne dans Cloudflare > Variables et secrets.

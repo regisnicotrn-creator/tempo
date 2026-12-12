@@ -1,0 +1,1101 @@
+// Tempo · planning intelligent. Code client, sans dépendance.
+// Toutes les chaînes venant de l'utilisateur passent par esc() avant d'entrer dans le HTML.
+'use strict';
+
+// ---------------------------------------------------------------- utilitaires
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const key = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const diffDays = (a, b) => Math.round((parseKey(b) - parseKey(a)) / 86400000);
+const hm = m => pad(Math.floor(m / 60) % 24) + ':' + pad(Math.round(m % 60));
+const dur = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + pad(r) : '') : r + ' min'; };
+const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+const JOURSL = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60; };
+const TODAY = () => key(new Date());
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).replace(/-/g, '').slice(0, 12);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const CHEV = '<svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const CHECK = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="margin-left:auto;flex:none"><path d="M3 7.5 6 10 11 4" fill="none" stroke="var(--accInk)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CALI = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex:none"><rect x="2" y="3" width="12" height="11" rx="2.5" fill="none" stroke="var(--mute)" stroke-width="1.4"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" stroke="var(--mute)" stroke-width="1.4" stroke-linecap="round"/></svg>';
+
+const I18N = {
+  fr: { dashboard: 'Dashboard', journee: 'Journée', semaine: 'Semaine', mois: 'Mois', annee: 'Année', stats: 'Statistiques', objectifs: 'Objectifs et habitudes', partage: 'Partage', reglages: 'Réglages', hello: 'Bonjour', frise: 'Frise du jour', theme: 'Thème', accueil: 'Accueil', plus: 'Plus', add: '+ Tâche', day: 'voici ta journée' },
+  en: { dashboard: 'Dashboard', journee: 'Day', semaine: 'Week', mois: 'Month', annee: 'Year', stats: 'Statistics', objectifs: 'Goals & habits', partage: 'Sharing', reglages: 'Settings', hello: 'Hello', frise: 'Today timeline', theme: 'Theme', accueil: 'Home', plus: 'More', add: '+ Task', day: 'here is your day' }
+};
+const tr = k => (I18N[S.lang] || I18N.fr)[k] || I18N.fr[k] || k;
+
+const THEMES = {
+  sombre: { n: 'Sombre', bg: '#0D1015', surf: '#161B22', surf2: '#1A2028', side: '#11151B', field: '#0F1318', line: '#1E242D', line2: '#2A313B', ink: '#E8ECF1', ink2: '#B4BDC9', mute: '#8B95A3', faint: '#5B6470', meal: '#262D36', dark: true, sw: '#0D1015' },
+  clair: { n: 'Clair', bg: '#F5F6F8', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#FFFFFF', field: '#FFFFFF', line: '#E6E8EC', line2: '#D5D9E0', ink: '#15181E', ink2: '#3E4552', mute: '#5B6270', faint: '#9AA1AC', meal: '#EEF0F3', sw: '#F5F6F8' },
+  ambre: { n: 'Anti lumière bleue', bg: '#F7EEDC', surf: '#FFF9EE', surf2: '#FFF9EE', side: '#F3E6CC', field: '#FFFCF5', line: '#E6D5B5', line2: '#D9C3A0', ink: '#3A2A1B', ink2: '#5A4630', mute: '#6E5638', faint: '#A68F6E', meal: '#EFE1C6', warm: true, sw: '#F7EEDC' },
+  pastel: { n: 'Pastel', bg: '#FAF6FF', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#F4EEFC', field: '#FFFFFF', line: '#E9E1F7', line2: '#DDD2F0', ink: '#2E2440', ink2: '#4A3E5E', mute: '#6B5F80', faint: '#A397B5', meal: '#EFE8FA', sw: 'linear-gradient(135deg,#F4EEFC,#FBD6E5)' }
+};
+const ACCENTS = [
+  { c: '#5EEAD4', ink: '#0F766E', on: '#062A24', n: 'Bleu-vert' }, { c: '#60A5FA', ink: '#1D4ED8', on: '#0B1B3A', n: 'Bleu' },
+  { c: '#A78BFA', ink: '#6D28D9', on: '#1E1240', n: 'Violet' }, { c: '#FBBF24', ink: '#B45309', on: '#2A1D06', n: 'Ambre' },
+  { c: '#FB7185', ink: '#BE123C', on: '#3A0A14', n: 'Corail' }
+];
+const PALETTE = ['#60A5FA', '#F472B6', '#FBBF24', '#A78BFA', '#34D399', '#FB923C', '#F87171', '#22D3EE', '#A3E635', '#E879F9', '#94A3B8', '#2DD4BF'];
+// Vacances scolaires 2026-2027 (calendrier officiel, éducation nationale). Fin = dernier jour de vacances.
+const HOL = {
+  all: [['2026-10-17', '2026-11-01', 'Toussaint'], ['2026-12-19', '2027-01-03', 'Noël'], ['2027-07-03', '2027-08-31', 'Été']],
+  A: [['2027-02-13', '2027-02-28', 'Hiver'], ['2027-04-10', '2027-04-25', 'Printemps']],
+  B: [['2027-02-20', '2027-03-07', 'Hiver'], ['2027-04-17', '2027-05-02', 'Printemps']],
+  C: [['2027-02-06', '2027-02-21', 'Hiver'], ['2027-04-03', '2027-04-18', 'Printemps']]
+};
+function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
+const ferCache = {};
+function feries(y) {
+  if (ferCache[y]) return ferCache[y];
+  const p = easter(y), o = {};
+  [['01-01', "Jour de l'an"], ['05-01', 'Fête du travail'], ['05-08', 'Victoire 1945'], ['07-14', 'Fête nationale'], ['08-15', 'Assomption'], ['11-01', 'Toussaint'], ['11-11', 'Armistice'], ['12-25', 'Noël']].forEach(([d, n]) => o[y + '-' + d] = n);
+  o[key(addDays(p, 1))] = 'Lundi de Pâques'; o[key(addDays(p, 39))] = 'Ascension'; o[key(addDays(p, 50))] = 'Lundi de Pentecôte';
+  return ferCache[y] = o;
+}
+
+// ---------------------------------------------------------------- état
+const STORE = 'tempo-v1';
+const mk = o => Object.assign({ id: uid(), title: '', cat: 'perso', date: TODAY(), start: 600, dur: 30, est: 30, type: 'ponctuelle', movable: true, importance: 2, energy: 'moyenne', seq: '30/5', status: 'prevue', real: 0, subs: [], lieu: '', trajet: 0, reminders: [], rec: null, skip: [], doneAt: null }, o);
+function blank() {
+  return {
+    v: 1, updatedAt: 0, theme: 'sombre', accent: 0, zone: 'A', lang: 'fr', onboarded: false,
+    cats: [{ id: 'pro', name: 'Pro', color: '#60A5FA', show: true }, { id: 'perso', name: 'Perso', color: '#F472B6', show: true }, { id: 'sport', name: 'Sport', color: '#FBBF24', show: true }],
+    tasks: [], events: [], history: {}, habits: [], goals: [], inbox: [], sent: [], shares: [], dismissed: [], notified: {},
+    a11y: { size: 100, cb: false }, rhythm: { wake: 420, bed: 1380 }, notif: { def: 15, birthdays: 3 },
+    filters: { hol: true, fer: true, anniv: true, conge: true },
+    sync: { google: false, outlook: false, apple: false },
+    run: null, sel: null, day: TODAY(), weekOff: 0, month: null, year: null, statsRange: 30
+  };
+}
+let S;
+try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(STORE)) || {}); } catch (e) { S = blank(); }
+let saveT = null;
+function save(local) {
+  S.updatedAt = Date.now();
+  try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { toast('Stockage local plein : exporte tes données depuis Réglages.'); }
+  if (!local) { clearTimeout(saveT); saveT = setTimeout(pushState, 1500); }
+}
+const WAKE = () => S.rhythm.wake, BED = () => S.rhythm.bed;
+
+// ---------------------------------------------------------------- thème
+function applyTheme() {
+  const th = THEMES[S.theme] || THEMES.sombre, a = ACCENTS[S.accent] || ACCENTS[0], r = document.documentElement.style;
+  let acc = a.c, ink = th.dark ? a.c : a.ink, on = a.on;
+  if (th.warm && S.accent <= 2) { acc = '#C2410C'; ink = '#9A3412'; on = '#FFFFFF'; }
+  Object.entries({ bg: th.bg, surf: th.surf, surf2: th.surf2, side: th.side, field: th.field, line: th.line, line2: th.line2, ink: th.ink, ink2: th.ink2, mute: th.mute, faint: th.faint, meal: th.meal, acc, accInk: ink, onAcc: on }).forEach(([k, v]) => r.setProperty('--' + k, v));
+  r.setProperty('--accSoft', `color-mix(in srgb, ${acc} ${th.dark ? 12 : 16}%, ${th.surf})`);
+  r.setProperty('--shadow', th.dark ? '0 18px 40px rgba(0,0,0,.45)' : '0 12px 32px rgba(30,30,60,.14)');
+  r.colorScheme = th.dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]').content = th.bg;
+  document.body.style.zoom = S.a11y.size / 100;
+  document.body.classList.toggle('cb', S.a11y.cb);
+  document.documentElement.lang = S.lang;
+  const label = `<span style="width:14px;height:14px;border-radius:7px;flex:none;background:${th.sw};box-shadow:inset 0 0 0 1.5px var(--line2)"></span>${esc(th.n)}${CHEV}`;
+  ['#themeD', '#themeM'].forEach(s => { const b = $(s); if (b) b.innerHTML = label; });
+}
+const catOf = id => S.cats.find(c => c.id === id) || { id: '?', name: 'Sans catégorie', color: '#94A3B8', show: true };
+const catIdx = id => (S.cats.findIndex(c => c.id === id) % 3) + 1;
+const blkStyle = t => { const c = catOf(t.cat).color, th = THEMES[S.theme]; return `background-color:color-mix(in srgb, ${c} ${th.dark ? 20 : 22}%, var(--surf));border-color:${t.status === 'encours' ? c : 'transparent'}`; };
+
+// ---------------------------------------------------------------- moteur
+const MEALS = [[450, 30, 'Petit-déjeuner'], [750, 60, 'Déjeuner'], [1170, 60, 'Dîner']];
+const ENERGY = h => { if (h < 8) return 0.45; if (h < 11.5) return 1; if (h < 12.5) return 0.75; if (h < 14.5) return 0.3; if (h < 16) return 0.6; if (h < 18.5) return 0.75; if (h < 21) return 0.5; return 0.3; };
+const energyAt = m => ENERGY(m / 60);
+const energySmooth = m => (energyAt(m - 45) + 2 * energyAt(m) + energyAt(m + 45)) / 4;
+const family = s => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+// Récurrence : on teste une date donnée contre la règle, sans jamais générer de liste.
+// Aucune boucle n'est possible, même pour une série « sans fin ».
+function recMatches(t, k) {
+  const r = t.rec; if (!r || k < t.date || (r.until && k > r.until) || (t.skip || []).includes(k)) return false;
+  const n = diffDays(t.date, k), every = Math.max(1, r.every || 1), d = parseKey(k);
+  if (r.freq === 'daily') return n % every === 0;
+  if (r.freq === 'weekly') { const days = r.days && r.days.length ? r.days : [parseKey(t.date).getDay()]; if (!days.includes(d.getDay())) return false; const mon = x => addDays(x, -((x.getDay() + 6) % 7)); return Math.round((mon(d) - mon(parseKey(t.date))) / 604800000) % every === 0; }
+  if (r.freq === 'monthly') { const s = parseKey(t.date); if (d.getDate() !== s.getDate()) return false; return ((d.getFullYear() - s.getFullYear()) * 12 + d.getMonth() - s.getMonth()) % every === 0; }
+  return false;
+}
+const recLabel = r => { if (!r) return ''; const e = r.every > 1 ? r.every + ' ' : ''; let s = r.freq === 'daily' ? (e ? `tous les ${e}jours` : 'tous les jours') : r.freq === 'weekly' ? (e ? `toutes les ${e}semaines` : 'chaque semaine') + (r.days && r.days.length ? ' · ' + r.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(x => JOURS[x]).join(' ') : '') : (e ? `tous les ${e}mois` : 'chaque mois'); return s + (r.until ? ` · jusqu’au ${parseKey(r.until).getDate()} ${MC[parseKey(r.until).getMonth()]}` : ' · sans fin'); };
+function dayTasks(k) {
+  const out = [];
+  for (const t of S.tasks) {
+    if (t.rec) { if (recMatches(t, k)) out.push(Object.assign({}, t, { id: t.id + '@' + k, master: t.id, date: k, status: 'prevue', real: 0, subs: t.subs.map(s => ({ ...s, done: false, real: 0 })), occ: true })); }
+    else if (t.date === k) out.push(t);
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+function findTask(id) {
+  if (!id) return null;
+  if (id.includes('@')) { const [m, k] = id.split('@'); const t = S.tasks.find(x => x.id === m); return t && recMatches(t, k) ? dayTasks(k).find(x => x.id === id) : S.tasks.find(x => x.parent === m && x.date === k) || null; }
+  return S.tasks.find(x => x.id === id) || null;
+}
+// Une occurrence modifiée devient une tâche à part, la série est sautée ce jour-là.
+function mut(id) {
+  if (!id || !id.includes('@')) return S.tasks.find(x => x.id === id);
+  const [m, k] = id.split('@'), master = S.tasks.find(x => x.id === m);
+  if (!master) return null;
+  const ex = S.tasks.find(x => x.parent === m && x.date === k); if (ex) return ex;
+  const o = mk({ ...master, id: uid(), date: k, rec: null, skip: [], parent: m, subs: master.subs.map(s => ({ ...s, id: uid(), done: false, real: 0 })), status: 'prevue', real: 0 });
+  master.skip = [...(master.skip || []), k];
+  S.tasks.push(o);
+  if (S.sel === id) S.sel = o.id;
+  if (S.run && S.run.id === id) S.run.id = o.id;
+  return o;
+}
+function proposed(title, base) {
+  const h = S.history[family(title)]; if (!h || !h.length) return null;
+  let r = h[0]; h.forEach(x => r = 0.3 * x + 0.7 * r);
+  const w = h.length / (h.length + 3);
+  return { v: Math.max(5, Math.round((w * r + (1 - w) * (base || r)) / 5) * 5), n: h.length };
+}
+const progress = t => t.subs.length ? t.subs.filter(s => s.done).reduce((a, s) => a + s.d, 0) / t.subs.reduce((a, s) => a + s.d, 0) : (t.status === 'faite' ? 1 : 0);
+function busy(k, ignore) {
+  const b = MEALS.map(([s, d, n]) => [s, s + d, true, n]);
+  dayTasks(k).forEach(t => { if (t.id !== ignore && t.master !== ignore) b.push([t.start - (t.trajet || 0), t.start + t.dur, !t.movable, t.title]); });
+  return b;
+}
+const load = k => dayTasks(k).reduce((a, t) => a + t.dur + (t.trajet || 0), 0) / Math.max(60, BED() - WAKE() - 150);
+const conflict = (k, s, d, ignore) => busy(k, ignore).find(([x, y]) => s < y && s + d > x);
+const onLeave = k => S.events.some(e => e.type === 'conge' && k >= e.date && k <= (e.end || e.date));
+function suggest(d, energy, ignore, maxDays, importance) {
+  const out = [], base = new Date(), nm = nowMin(), imp = importance || 2;
+  for (let o = 0; o < (maxDays || 7); o++) {
+    const k = key(addDays(base, o)); if (onLeave(k)) continue;
+    const b = busy(k, ignore), l = load(k);
+    for (let s = Math.max(480, Math.ceil(WAKE() / 15) * 15); s + d <= BED() - 30; s += 15) {
+      if (o === 0 && s < nm + 10) continue;
+      if (b.some(([x, y]) => s < y + 10 && s + d + 10 > x)) continue;
+      let e = 0, n = 0; for (let m = s; m < s + d; m += 15) { e += energyAt(m); n++; } e /= n;
+      const em = energy === 'haute' ? e : energy === 'basse' ? 1 - Math.abs(e - 0.35) : 1 - Math.abs(e - 0.65);
+      const adj = b.some(([x, y]) => Math.abs(y + 10 - s) < 1 || Math.abs(s + d + 10 - x) < 1) ? 1 : 0.4;
+      const soon = 1 - o / (maxDays || 7);
+      out.push({ k, s, em, o, l, sc: 0.35 * em + 0.25 * soon * (imp / 2) + 0.15 * adj + 0.15 * Math.max(0, 1 - l) + 0.10 * (s < 720 ? 0.8 : 0.5) });
+    }
+  }
+  out.sort((a, b) => b.sc - a.sc);
+  const pick = [];
+  for (const c of out) { if (pick.every(p => p.k !== c.k || Math.abs(p.s - c.s) >= 150)) pick.push(c); if (pick.length === 3) break; }
+  return pick.map(c => ({ ...c, why: c.em > 0.85 ? (energy === 'haute' ? 'ton énergie est haute à ce moment' : 'bon accord avec ton énergie') : c.o === 0 ? 'libre aujourd’hui, sans rien décaler' : c.l < 0.4 ? 'journée légère, peu de charge' : 'créneau libre, énergie correcte' }));
+}
+const dayLabel = k => { const d = parseKey(k); if (k === TODAY()) return 'Aujourd’hui'; if (k === key(addDays(new Date(), 1))) return 'Demain'; return cap(JOURS[d.getDay()]) + ' ' + d.getDate() + ' ' + MC[d.getMonth()]; };
+function replan(t, over) {
+  if (over <= 0) return 0;
+  let moved = 0, cursor = t.start + t.dur + over;
+  dayTasks(t.date).filter(x => x.id !== t.id && x.start >= t.start && x.status === 'prevue').forEach(x => {
+    if (!x.movable) { cursor = Math.max(cursor, x.start + x.dur); return; }
+    if (x.start < cursor) { const m = mut(x.id); m.start = Math.ceil(cursor / 5) * 5; moved++; cursor = m.start + m.dur; }
+  });
+  return moved;
+}
+function holidayOn(k) { const r = [...HOL.all, ...(HOL[S.zone] || [])].find(([a, b]) => k >= a && k <= b); return r ? { t: r[2], a: r[0], b: r[1] } : null; }
+const EVC = { anniv: '#F472B6', conge: '#A78BFA', fete: '#FB923C', periode: '#22D3EE', fer: '#FB923C', hol: '#34D399' };
+function eventsOn(k) {
+  const md = k.slice(5), out = [];
+  if (S.filters.fer) { const f = feries(+k.slice(0, 4))[k]; if (f) out.push({ t: f + ' · férié', c: EVC.fer, kind: 'fer' }); }
+  for (const e of S.events) {
+    const hit = e.yearly ? e.date.slice(5) === md : (k >= e.date && k <= (e.end || e.date)); if (!hit) continue;
+    if (e.type === 'anniv' && !S.filters.anniv) continue; if (e.type === 'conge' && !S.filters.conge) continue; if (e.type === 'fete' && !S.filters.fer) continue;
+    out.push({ t: e.title, c: EVC[e.type] || EVC.periode, kind: e.type, long: !e.yearly && e.end && e.end !== e.date, e });
+  }
+  return out;
+}
+// Périodes longues (vacances, congés, périodes) : affichées en fines lignes.
+function longItems(k) {
+  const out = [], h = S.filters.hol && holidayOn(k);
+  if (h) out.push({ t: 'Vacances de ' + h.t + ' · zone ' + S.zone, c: EVC.hol, d: `${parseKey(h.a).getDate()} ${MC[parseKey(h.a).getMonth()]} → ${parseKey(h.b).getDate()} ${MC[parseKey(h.b).getMonth()]}` });
+  eventsOn(k).filter(e => e.long).forEach(e => out.push({ t: e.t, c: e.c, d: `${parseKey(e.e.date).getDate()} ${MC[parseKey(e.e.date).getMonth()]} → ${parseKey(e.e.end).getDate()} ${MC[parseKey(e.e.end).getMonth()]}` }));
+  return out;
+}
+const dayEvents = k => eventsOn(k).filter(e => !e.long);
+
+// ---------------------------------------------------------------- minuteur
+const seqOf = t => { const [w, p] = (t.seq || '30/5').split('/').map(Number); return w ? { w, p } : null; };
+function elapsed() { const r = S.run; if (!r) return 0; return r.acc + (r.paused ? 0 : (Date.now() - r.since)); }
+function startTask(id) {
+  if (S.run && S.run.id !== id) finishTask(S.run.id, true);
+  const t = mut(id); if (!t) return;
+  t.status = 'encours'; S.run = { id: t.id, acc: 0, since: Date.now(), paused: false }; S.sel = t.id; save(); render();
+}
+function pauseTask() { const r = S.run; if (!r) return; if (r.paused) { r.since = Date.now(); r.paused = false; } else { r.acc += Date.now() - r.since; r.paused = true; } save(); render(); }
+function finishTask(id, silent) {
+  const t = mut(id); if (!t) return;
+  const ran = S.run && S.run.id === t.id;
+  const real = ran ? Math.max(1, Math.round(elapsed() / 60000)) : t.dur;
+  t.real = real; t.status = 'faite'; t.doneAt = Date.now(); t.subs.forEach(s => s.done = true);
+  if (ran) S.run = null;
+  const f = family(t.title), before = proposed(t.title, t.est), h = S.history[f] || [];
+  const med = h.length ? [...h].sort((a, b) => a - b)[Math.floor(h.length / 2)] : real, outlier = h.length >= 3 && (real < med / 3 || real > med * 3);
+  if (ran && !outlier) S.history[f] = [...h, real].slice(-30);
+  const after = proposed(t.title, t.est), moved = ran ? replan(t, real - t.dur) : 0;
+  save(); render();
+  if (!silent) toast(`Terminé${ran ? ' en ' + dur(real) : ''}${outlier ? ' · mesure trop éloignée de tes habitudes, non retenue' : ''}${before && after && before.v !== after.v ? ` · prochaine estimation ${dur(before.v)} → ${dur(after.v)}` : ''}${moved ? ` · ${moved} tâche(s) décalée(s), les non déplaçables n’ont pas bougé` : ''}`);
+}
+
+// ---------------------------------------------------------------- composants : listes et calendrier sur mesure
+const SEL = {};
+let POP = null;
+const optInner = o => `${o.sw ? `<span class="dot" style="background:${o.sw};width:12px;height:12px;border-radius:4px"></span>` : ''}${o.dot ? `<span style="width:14px;height:14px;border-radius:7px;flex:none;background:${o.dot};box-shadow:inset 0 0 0 1.5px var(--line2)"></span>` : ''}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.label)}</span>`;
+function sel(id, value, options, onChange, attrs) {
+  SEL[id] = { value, options, onChange };
+  const o = options.find(x => String(x.v) === String(value)) || { label: 'Choisir…' };
+  return `<button type="button" class="field" data-sel="${id}" aria-haspopup="listbox" aria-expanded="false" ${attrs || ''}>${optInner(o)}${CHEV}</button>`;
+}
+function datef(id, value, onChange, attrs) {
+  SEL[id] = { value, onChange, date: true };
+  const d = value ? parseKey(value) : null;
+  return `<button type="button" class="field" data-date="${id}" aria-haspopup="dialog" aria-expanded="false" ${attrs || ''}>${CALI}<span>${d ? cap(JOURSL[d.getDay()]) + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') : 'Choisir une date'}</span>${CHEV}</button>`;
+}
+function closePop() { if (!POP) return; POP.anchor.setAttribute('aria-expanded', 'false'); const a = POP.anchor; $('#poplayer').innerHTML = ''; POP = null; if (document.body.contains(a)) a.focus({ preventScroll: true }); }
+function placePop(el, anchor) {
+  if (innerWidth <= 820) { el.classList.add('sheet'); return; }
+  const r = anchor.getBoundingClientRect(), z = S.a11y.size / 100, w = Math.max(r.width * z, el.offsetWidth);
+  let left = r.left * z, top = r.bottom * z + 6;
+  if (left + w > innerWidth - 8) left = Math.max(8, innerWidth - w - 8);
+  if (top + el.offsetHeight > innerHeight - 8 && r.top * z - el.offsetHeight - 6 > 8) top = r.top * z - el.offsetHeight - 6;
+  el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.minWidth = r.width * z + 'px';
+}
+function openSelect(anchor) {
+  const id = anchor.dataset.sel, s = SEL[id]; if (!s) return;
+  closePop();
+  const html = s.options.map((o, i) => o.sep ? '<div class="popsep"></div>' : `<button type="button" class="opt" role="option" data-i="${i}" aria-selected="${String(o.v) === String(s.value)}" ${o.disabled ? 'aria-disabled="true"' : ''}>${optInner(o)}${o.meta ? `<span class="meta">${esc(o.meta)}</span>` : ''}${String(o.v) === String(s.value) ? CHECK : ''}</button>`).join('');
+  $('#poplayer').innerHTML = `<div class="pop" role="listbox" tabindex="-1">${html}</div>`;
+  const el = $('#poplayer .pop'); POP = { el, anchor, id, kind: 'sel' };
+  anchor.setAttribute('aria-expanded', 'true');
+  placePop(el, anchor);
+  (el.querySelector('[aria-selected=true]') || el.querySelector('.opt:not([aria-disabled])'))?.focus({ preventScroll: true });
+  el.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+}
+let calView = null;
+function openDate(anchor, keepMonth) {
+  const id = anchor.dataset.date, s = SEL[id]; if (!s) return;
+  if (!keepMonth) { const d = s.value ? parseKey(s.value) : new Date(); calView = [d.getFullYear(), d.getMonth()]; }
+  if (POP && !keepMonth) closePop();
+  const [y, m] = calView, first = new Date(y, m, 1), st = addDays(first, -((first.getDay() + 6) % 7));
+  let cells = '';
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(st, i), k = key(d); if (i >= 35 && d.getMonth() !== m) break;
+    const n = Math.min(3, Math.round(load(k) * 4)), cls = ['cald', d.getMonth() !== m ? 'out' : '', holidayOn(k) ? 'hol' : '', feries(d.getFullYear())[k] ? 'fer' : '', k === TODAY() ? 'today' : '', k === s.value ? 'sel' : ''].join(' ');
+    cells += `<button type="button" class="${cls}" data-k="${k}" aria-label="${d.getDate()} ${MOIS[d.getMonth()]}${feries(d.getFullYear())[k] ? ', férié' : ''}"><span>${d.getDate()}</span><i>${'<b></b>'.repeat(n)}</i></button>`;
+  }
+  const t = new Date(), nextMon = addDays(t, ((8 - t.getDay()) % 7) || 7);
+  const html = `<div class="pop cal" role="dialog" aria-label="Choisir une date"><div class="top" style="margin-bottom:10px"><b class="num" style="font-size:15px">${cap(MOIS[m])} ${y}</b><span class="ml" style="display:flex;gap:6px"><button type="button" class="ibtn" data-cal="-1" aria-label="Mois précédent">‹</button><button type="button" class="ibtn" data-cal="1" aria-label="Mois suivant">›</button></span></div>
+    <div class="calg small muted" style="margin-bottom:4px">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span style="text-align:center">${x}</span>`).join('')}</div><div class="calg">${cells}</div>
+    <div class="chipline" style="margin-top:12px">${[['Aujourd’hui', key(t)], ['Demain', key(addDays(t, 1))], ['Lundi prochain', key(nextMon)]].map(([l, k]) => `<button type="button" class="tag" style="padding:5px 10px;border:1px solid var(--line2);background:none" data-k="${k}">${l}</button>`).join('')}</div>
+    <div class="row small muted" style="gap:12px;margin-top:10px"><span><span class="dot" style="background:color-mix(in srgb,#34D399 25%,transparent);box-shadow:inset 0 0 0 1px #34D399"></span> vacances</span><span style="color:#FB923C">férié</span><span>• charge du jour</span></div></div>`;
+  $('#poplayer').innerHTML = html;
+  const el = $('#poplayer .pop'); POP = { el, anchor, id, kind: 'date' };
+  anchor.setAttribute('aria-expanded', 'true');
+  placePop(el, anchor);
+  if (!keepMonth) (el.querySelector('.cald.sel') || el.querySelector('.cald.today') || el.querySelector('.cald'))?.focus({ preventScroll: true });
+}
+function popClick(e) {
+  if (!POP) return false;
+  if (!POP.el.contains(e.target)) { if (!POP.anchor.contains(e.target)) { closePop(); } return false; }
+  const s = SEL[POP.id];
+  if (POP.kind === 'sel') { const b = e.target.closest('.opt'); if (!b || b.getAttribute('aria-disabled')) return true; const o = s.options[+b.dataset.i]; closePop(); s.onChange(o.v, o); return true; }
+  const nav = e.target.closest('[data-cal]'); if (nav) { const d = new Date(calView[0], calView[1] + +nav.dataset.cal, 1); calView = [d.getFullYear(), d.getMonth()]; openDate(POP.anchor, true); return true; }
+  const day = e.target.closest('[data-k]'); if (day) { closePop(); s.onChange(day.dataset.k); return true; }
+  return true;
+}
+function popKey(e) {
+  if (!POP) return false;
+  if (e.key === 'Escape') { closePop(); return true; }
+  const items = [...POP.el.querySelectorAll(POP.kind === 'sel' ? '.opt:not([aria-disabled])' : '.cald')];
+  const i = items.indexOf(document.activeElement);
+  const mv = POP.kind === 'sel' ? { ArrowDown: 1, ArrowUp: -1 } : { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 7, ArrowUp: -7 };
+  if (mv[e.key] != null) { e.preventDefault(); items[clamp(i + mv[e.key], 0, items.length - 1)]?.focus(); return true; }
+  if (e.key === 'Tab') { closePop(); return false; }
+  return false;
+}
+
+let toastT;
+function toast(s) { document.querySelectorAll('.toast').forEach(x => x.remove()); const L = document.createElement('div'); L.className = 'toast'; L.setAttribute('role', 'status'); L.textContent = s; document.body.appendChild(L); clearTimeout(toastT); toastT = setTimeout(() => L.remove(), 4800); }
+function tipAt(e, html) { let t = $('.tip'); if (!html) { t?.remove(); return; } if (!t) { t = document.createElement('div'); t.className = 'tip'; document.body.appendChild(t); } t.innerHTML = html; t.style.left = Math.min(innerWidth - t.offsetWidth - 8, e.clientX + 12) + 'px'; t.style.top = (e.clientY - t.offsetHeight - 10) + 'px'; }
+
+// ---------------------------------------------------------------- composants : frise, to-do, minuteur
+const pct = m => ((m - WAKE()) / (BED() - WAKE()) * 100).toFixed(2) + '%';
+const wpct = (s, e) => ((e - s) / (BED() - WAKE()) * 100).toFixed(2) + '%';
+// Énergie en fondu : dégradé continu, plus lumineux quand l'énergie est haute.
+function energyGradient(dir, base, max, min) {
+  const stops = [], span = BED() - WAKE();
+  for (let i = 0; i <= 32; i++) { const m = WAKE() + span * i / 32, p = Math.round(min + (max - min) * energySmooth(m)); stops.push(`color-mix(in srgb, var(--acc) ${p}%, ${base}) ${(i / 32 * 100).toFixed(1)}%`); }
+  return `linear-gradient(${dir},${stops.join(',')})`;
+}
+const chip = x => `<span class="tag" style="color:color-mix(in srgb, ${x.c} 75%, var(--ink));background:color-mix(in srgb, ${x.c} 14%, var(--surf))">${esc(x.t)}</span>`;
+const impMark = t => t.importance === 3 ? '<span class="imp" title="Importance haute">!!</span>' : '';
+function frise(k) {
+  const ts = dayTasks(k).filter(t => catOf(t.cat).show), hrs = [];
+  for (let h = Math.ceil(WAKE() / 60); h < BED() / 60; h += 2) hrs.push(`<span>${pad(h)}h</span>`);
+  const tot = ts.reduce((a, t) => a + t.dur, 0), free = Math.max(0, BED() - WAKE() - 150 - tot - ts.reduce((a, t) => a + (t.trajet || 0), 0));
+  const tags = [...longItems(k), ...dayEvents(k)];
+  return `<div class="top" style="margin-bottom:8px"><h2>${tr('frise')}</h2><span class="muted">${dur(tot)} de tâches · ${dur(free)} libres</span><span class="chipline ml">${tags.map(chip).join('')}</span></div>
+  <div class="frise"><div class="frin"><div class="hours">${hrs.join('')}</div>
+    <div class="lane thin grid">${MEALS.map(([s, d, n]) => `<div class="blk meal" title="${n}" style="left:${pct(s)};width:${wpct(s, s + d)}"></div>`).join('')}<div class="blk sleep" style="left:${pct(BED() - 30)};right:0;top:3px;bottom:3px;padding:0" title="Sommeil"></div></div>
+    <div class="lane">${ts.map(t => `${t.trajet ? `<div class="blk trajet" style="left:${pct(t.start - t.trajet)};width:${wpct(0, t.trajet)}" title="Trajet ${t.trajet} min"></div>` : ''}<button class="blk ${t.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(t.cat)}" style="left:${pct(t.start)};width:calc(${wpct(t.start, t.start + t.dur)} - 3px);${blkStyle(t)}" data-act="sel" data-id="${t.id}" title="${esc(t.title)} · ${hm(t.start)}">${esc(t.title)}${impMark(t)}<small>${hm(t.start)} · ${dur(t.dur)}</small></button>`).join('')}
+    ${k === TODAY() && nowMin() > WAKE() && nowMin() < BED() ? `<div class="now" style="left:${pct(nowMin())}"></div>` : ''}</div>
+    <div class="efade" style="background:${energyGradient('90deg', 'var(--surf)', 85, 8)}" role="img" aria-label="Énergie de la journée : pic de 9 h à 11 h 30, creux de 13 h à 14 h 30"></div>
+    <div class="row small muted" style="margin-top:6px;gap:16px"><span>Énergie en fondu : plus c’est lumineux, plus tu es efficace</span><span class="hideM">Hachures : trajet</span><span class="ml">Charge ${Math.round(load(k) * 100)} %</span></div></div></div>`;
+}
+function todoView(t) {
+  const p = proposed(t.title, t.est), c = catOf(t.cat), done = t.subs.filter(s => s.done).length;
+  return `<div class="col" style="gap:10px">
+    <div class="top" style="gap:6px"><span class="tag" style="color:color-mix(in srgb, ${c.color} 80%, var(--ink));background:color-mix(in srgb, ${c.color} 16%, var(--surf))">${esc(c.name)}</span>${t.occ || t.parent ? `<span class="tag">↻ ${esc(recLabel((findTask(t.master || t.parent) || {}).rec))}</span>` : ''}${!t.movable ? '<span class="tag">non déplaçable</span>' : ''}${t.importance === 3 ? '<span class="tag" style="color:#FB923C">importance haute</span>' : t.importance === 1 ? '<span class="tag">importance basse</span>' : ''}${t.assigned ? `<span class="tag">confiée à ${esc(t.assigned)}</span>` : ''}<span class="muted small ml">${t.subs.length ? done + '/' + t.subs.length + ' faites' : ''}</span></div>
+    <h2 style="font-size:19px">${esc(t.title)}</h2>
+    <div class="muted small">${dayLabel(t.date)} · ${hm(t.start)} → ${hm(t.start + t.dur)}${t.reminders && t.reminders.length ? ' · rappel ' + t.reminders.map(r => r >= 60 ? r / 60 + ' h' : r + ' min').join(', ') + ' avant' : ''}</div>
+    ${t.lieu ? `<div class="small ink2">${esc(t.lieu)} · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b></div>` : ''}
+    <div class="top" style="gap:8px"><span class="ink2">Durée</span><span class="step"><button aria-label="Moins 5 minutes" data-act="dur" data-id="${t.id}" data-d="-5">−</button><span>${dur(t.dur)}</span><button aria-label="Plus 5 minutes" data-act="dur" data-id="${t.id}" data-d="5">+</button></span>
+    ${p && Math.abs(p.v - t.dur) >= 5 ? `<span class="muted small">tes ${p.n} dernières fois : ${dur(p.v)}</span><button class="btn sm" data-act="usep" data-id="${t.id}" data-v="${p.v}">Passer à ${dur(p.v)}</button>` : p ? `<span class="muted small">calée sur tes ${p.n} dernières fois</span>` : ''}</div>
+    ${t.subs.length ? `<div class="todo">${t.subs.map((s, i) => `<label><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-act="sub" data-id="${t.id}" data-i="${i}"><span class="${s.done ? 'ok' : ''}">${esc(s.t)}</span><span class="d">${s.done && s.real ? s.real + ' / ' : ''}${s.d} min</span></label>`).join('')}</div>` : ''}
+    <form class="row" style="gap:6px" data-form="addsub" data-id="${t.id}"><input name="t" class="inp" maxlength="120" placeholder="Ajouter une sous-tâche" aria-label="Nouvelle sous-tâche" style="flex:1 1 160px;min-height:38px"><input name="d" class="inp" type="number" inputmode="numeric" min="5" max="600" step="5" value="15" aria-label="Durée en minutes" style="width:80px;min-height:38px"><button class="btn sm" style="min-height:38px">Ajouter</button></form>
+    <div class="row" style="gap:8px"><button class="btn sm" data-act="edit" data-id="${t.id}">Modifier</button><button class="btn sm" data-act="send" data-id="${t.id}">Envoyer à quelqu’un</button>${t.movable ? `<button class="btn sm" data-act="postpone" data-id="${t.id}">Reporter</button>` : ''}<button class="btn sm" data-act="del" data-id="${t.id}">Supprimer</button></div>
+  </div>`;
+}
+function timerView(t, size) {
+  size = size || 112;
+  const sq = seqOf(t), running = S.run && S.run.id === t.id, e = running ? elapsed() / 60000 : 0;
+  let phase = 'Prête', left = t.dur, frac = 0, blk = '';
+  if (running) {
+    if (sq) { const cyc = sq.w + sq.p, i = Math.floor(e / cyc), inC = e - i * cyc; if (inC < sq.w) { phase = 'Travail · bloc ' + (i + 1); left = sq.w - inC; frac = inC / sq.w; } else { phase = 'Pause'; left = cyc - inC; frac = (inC - sq.w) / sq.p; } }
+    else { phase = 'En cours'; left = Math.max(0, t.dur - e); frac = Math.min(1, e / t.dur); }
+  }
+  if (sq) { const n = Math.max(1, Math.ceil(t.dur / (sq.w + sq.p))); for (let i = 0; i < n; i++) { const st = sq.w + sq.p, a = clamp((e - i * st) / sq.w, 0, 1), b = clamp((e - i * st - sq.w) / sq.p, 0, 1); blk += `<span style="flex:${sq.w};background:linear-gradient(90deg,var(--acc) ${a * 100}%,var(--line) 0)"></span>${i < n - 1 ? `<span style="flex:${sq.p};background:linear-gradient(90deg,var(--mute) ${b * 100}%,var(--line) 0)"></span>` : ''}`; } }
+  const mm = Math.floor(left), ss = Math.floor((left - mm) * 60), r = size / 2 - 8, C = 2 * Math.PI * r;
+  return `<div class="row" style="align-items:center;gap:16px">
+    <div class="ring" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--line)" stroke-width="8"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${phase === 'Pause' ? 'var(--mute)' : 'var(--acc)'}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg><div class="num" style="font-size:${Math.round(size / 4.6)}px" role="timer" aria-label="Temps restant">${pad(mm)}:${pad(ss)}</div></div>
+    <div style="flex:1 1 150px;display:flex;flex-direction:column;gap:8px">
+      <div class="muted small">${phase}${sq ? ` · séquence ${sq.w} min de travail, ${sq.p} min de pause` : ''}${running ? ` · ${dur(e)} faits` : ''}</div>
+      ${sq ? `<div class="seqbar">${blk}</div>` : ''}
+      <div class="row" style="gap:8px">${running ? `<button class="btn" data-act="pause">${S.run.paused ? 'Reprendre' : 'Pause'}</button><button class="btn pri" data-act="finish" data-id="${t.id}">Terminer</button>` : t.status === 'faite' ? `<span class="muted">Faite${t.real ? ' en ' + dur(t.real) : ''}</span>` : `<button class="btn pri" data-act="start" data-id="${t.id}">▶ Démarrer</button><button class="btn" data-act="finish" data-id="${t.id}">Marquer faite</button>`}</div>
+    </div></div>`;
+}
+function currentTask() {
+  const T = TODAY(), n = nowMin(), ts = dayTasks(T);
+  if (S.run) { const r = findTask(S.run.id); if (r) return r; S.run = null; }
+  if (S.sel) { const s = findTask(S.sel); if (s && s.date === T) return s; }
+  return ts.find(t => t.status === 'prevue' && t.start <= n && t.start + t.dur >= n) || ts.find(t => t.status === 'prevue' && t.start > n) || ts.find(t => t.status === 'prevue') || ts[ts.length - 1];
+}
+const pending = () => S.tasks.filter(t => !t.rec && t.movable && t.date < TODAY() && t.status !== 'faite' && !S.dismissed.includes(t.id));
+const streak = h => { let n = 0, d = new Date(); if (!h.days[key(d)]) d = addDays(d, -1); while (h.days[key(d)] && n < 3660) { n++; d = addDays(d, -1); } return n; };
+function widgetInner() {
+  const t = currentTask(); if (!t) return '<span class="muted">Rien en cours</span>';
+  const running = S.run && S.run.id === t.id, e = running ? elapsed() / 60000 : 0, sq = seqOf(t);
+  let left = t.dur - e; if (running && sq) { const cyc = sq.w + sq.p, inC = e % cyc; left = inC < sq.w ? sq.w - inC : cyc - inC; }
+  const mm = Math.max(0, Math.floor(left)), ss = Math.max(0, Math.floor((left - mm) * 60));
+  return `<div class="small" style="opacity:.7">${running ? 'En cours' : 'Prochaine · ' + hm(t.start)}</div><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${esc(t.title)}</b><div class="num" style="font-size:24px;color:var(--accInk)">${running ? pad(mm) + ':' + pad(ss) : dur(t.dur)}</div>`;
+}
+function upcomingList(n, days) {
+  const out = [], t = new Date();
+  for (let i = 0; i < (days || 90) && out.length < n; i++) {
+    const k = key(addDays(t, i)), h = S.filters.hol && holidayOn(k);
+    if (h && h.a === k) out.push({ t: 'Vacances de ' + h.t, i, k, c: EVC.hol });
+    if (h && h.b === key(addDays(t, i - 1)) && i > 0) out.push({ t: 'Rentrée scolaire · zone ' + S.zone, i, k, c: EVC.hol });
+    eventsOn(k).forEach(e => { if (out.length < n && !(e.long && e.e.date !== k) && !out.some(x => x.t === e.t)) out.push({ t: e.t, i, k, c: e.c }); });
+  }
+  return out.slice(0, n);
+}
+const whenLabel = (i, k) => i === 0 ? 'aujourd’hui' : i === 1 ? 'demain' : i < 7 ? JOURS[parseKey(k).getDay()] + ' ' + parseKey(k).getDate() : parseKey(k).getDate() + ' ' + MC[parseKey(k).getMonth()];
+
+// ---------------------------------------------------------------- vues
+function vDashboard() {
+  const T = TODAY(), d = new Date(), cur = currentTask(), pend = pending(), L = load(T);
+  const plans = pend.slice(0, 4).map(t => { const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5); return { t, rest, s: suggest(rest, t.energy, t.id, 7, t.importance)[0] }; });
+  const nm = nowMin(), go = dayTasks(T).find(t => t.trajet && t.status === 'prevue' && t.start - t.trajet > nm - 5);
+  const up = upcomingList(6);
+  const empty = !S.tasks.length;
+  return `<div class="top"><div><div class="muted small">${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</div><h1>${tr('hello')}${S.user || S.userName ? ' ' + esc((S.user && S.user.name) || S.userName) : ''}, ${tr('day')}</h1></div>
+    <form data-form="quick" class="ml" style="display:flex;gap:8px;flex:1 1 300px;justify-content:flex-end"><input class="inp" name="q" maxlength="160" style="max-width:340px" placeholder="« Dentiste lundi 14h 30 min »" aria-label="Saisie rapide d’une tâche"><button class="btn pri">${tr('add')}</button></form></div>
+  ${S.inbox.length ? `<section class="card top" style="border-color:var(--accInk)"><span><b>${esc(S.inbox[0].from)}</b> t’envoie « ${esc(S.inbox[0].title)} » ${dayLabel(S.inbox[0].date).toLowerCase()} à ${hm(S.inbox[0].start)}</span><span class="row ml" style="gap:8px"><button class="btn sm pri" data-act="accept" data-id="${S.inbox[0].id}">Accepter</button><button class="btn sm" data-act="decline" data-id="${S.inbox[0].id}">Refuser</button></span></section>` : ''}
+  <section class="card">${frise(T)}</section>
+  ${L > 0.85 ? `<section class="card alert top"><span><b>Journée chargée (${Math.round(L * 100)} %).</b> <span class="ink2">Allège pour garder de la marge.</span></span><button class="btn sm ml" data-act="lighten">Alléger</button></section>` : ''}
+  <div class="row" style="align-items:stretch">
+    <section class="card col" style="flex:1.3 1 380px;gap:12px">${cur ? todoView(cur) + `<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:auto" data-timerbox>${timerView(cur, 72)}</div>` : `<div class="empty">${empty ? 'Ton planning est vide.<br><br><button class="btn pri" data-act="add">Ajouter ma première tâche</button>' : 'Rien de prévu pour le reste de la journée.'}</div>`}</section>
+    <div class="col" style="flex:1 1 300px;max-width:440px">
+      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span></section>` : ''}
+      <section class="card col" style="gap:10px"><div class="top"><b>À venir</b><a href="#annee" class="small muted ml" style="text-decoration:none">Voir l’année →</a></div>
+        ${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${whenLabel(x.i, x.k)}</span></div>`).join('') || '<span class="muted">Rien dans les 3 prochains mois.</span>'}</section>
+      ${plans.length ? `<section class="card col" style="gap:8px"><b>${plans.length} tâche(s) en retard à reporter</b>
+        ${plans.map(({ t, rest, s }) => `<div class="top" style="justify-content:space-between"><span class="ink2">${esc(t.title)}${progress(t) > 0 ? ` · ${Math.round(progress(t) * 100)} %` : ''}</span><span class="link">${s ? `→ ${dayLabel(s.k)} ${hm(s.s)}` : 'aucun créneau'}</span></div>`).join('')}
+        <div class="row" style="gap:8px;margin-top:4px"><button class="btn light" style="flex:1" data-act="reportall">Tout reporter</button><button class="btn" style="flex:1" data-act="dismiss">Ignorer</button></div></section>` : ''}
+      ${S.habits.length ? `<section class="card col" style="gap:6px"><div class="top"><b>Habitudes</b><a href="#objectifs" class="small muted ml" style="text-decoration:none">Tout voir</a></div>
+        ${S.habits.map(h => `<label class="chk" style="justify-content:space-between"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="check" ${h.days[T] ? 'checked' : ''} data-act="habit" data-id="${h.id}">${esc(h.name)}</span><span class="muted small">série ${streak(h)} j</span></label>`).join('')}</section>` : ''}
+    </div></div>`;
+}
+const DAYH = 40;
+function vJournee() {
+  const k = S.day, d = parseKey(k), ts = dayTasks(k).filter(t => catOf(t.cat).show), sel = (S.sel && findTask(S.sel) && findTask(S.sel).date === k ? findTask(S.sel) : null) || ts.find(t => t.status !== 'faite') || ts[0];
+  const y = m => (m - WAKE()) / 60 * DAYH, H = (BED() - WAKE()) / 60 * DAYH;
+  const hrs = []; for (let h = Math.ceil(WAKE() / 60); h <= BED() / 60; h += 2) hrs.push(`<span style="top:${y(h * 60) - 6}px">${pad(h)}h</span>`);
+  const li = longItems(k), ev = dayEvents(k);
+  const bg = `repeating-linear-gradient(180deg,var(--line) 0 1px,transparent 1px ${DAYH}px),linear-gradient(90deg,transparent 0%,var(--surf) 70%),${energyGradient('180deg', 'var(--surf)', 10, 0)}`;
+  return `<div class="top"><button class="ibtn" aria-label="Jour précédent" data-act="day" data-d="-1">‹</button><h1>${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</h1><button class="ibtn" aria-label="Jour suivant" data-act="day" data-d="1">›</button>${k !== TODAY() ? '<button class="btn sm" data-act="today">Aujourd’hui</button>' : ''}<span class="chipline">${ev.map(chip).join('')}</span><span class="muted small hideM ml">Clique un créneau vide pour ajouter une tâche</span><button class="btn pri" data-act="add" data-day="${k}">${tr('add')}</button></div>
+  <div class="dayw"><section class="card tl"><div class="tlh" style="height:${H}px">${hrs.join('')}</div>
+    <div class="estrip" style="height:${H}px;background:${energyGradient('180deg', 'var(--surf)', 85, 8)}" role="img" aria-label="Énergie de la journée"></div>
+    <div class="tlc" data-tl="${k}" style="height:${H}px;background:${bg}">
+    ${MEALS.map(([s, dd, n]) => `<div class="blk meal" style="top:${y(s)}px;height:${dd / 60 * DAYH - 2}px">${n} · ${hm(s)}</div>`).join('')}
+    <div class="blk sleep" style="top:${y(BED() - 30)}px;height:${DAYH / 2}px">Sommeil · ${hm(BED())}</div>
+    ${(() => { const oc = overlapCols(ts); return ts.map(t => { const h = Math.max(22, t.dur / 60 * DAYH - 2), small = h < 36; return `${t.trajet ? `<div class="blk trajet" style="top:${y(t.start - t.trajet)}px;height:${t.trajet / 60 * DAYH}px;border-radius:6px 6px 0 0"></div>` : ''}<button class="blk ${t.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(t.cat)}" style="top:${y(t.start)}px;height:${h}px;padding:${small ? '3px 10px' : '7px 10px'};${colStyle(oc, t.id, 2)}${blkStyle(t)};${sel && sel.id === t.id ? 'box-shadow:0 0 0 2px var(--accInk)' : ''}" data-act="sel" data-id="${t.id}"><b>${esc(t.title)}</b>${impMark(t)}${small ? ` <span class="ink2 small">· ${hm(t.start)}${!t.movable ? ' · fixe' : ''}</span>` : `<small>${hm(t.start)} → ${hm(t.start + t.dur)} · ${dur(t.dur)}${!t.movable ? ' · ne bouge pas' : ''}${t.status === 'encours' ? ' · en cours' : ''}${t.occ ? ' · ↻' : ''}</small>`}</button>`; }).join(''); })()}
+    ${k === TODAY() && nowMin() > WAKE() && nowMin() < BED() ? `<div style="position:absolute;left:-8px;right:0;top:${y(nowMin())}px;border-top:2px solid var(--accInk);pointer-events:none"></div>` : ''}
+  </div>${li.length ? `<div class="plines">${li.map(x => `<div class="pline" title="${esc(x.t)} · ${esc(x.d)}" style="height:${H}px;color:${x.c}"><i style="background:${x.c}"></i><span>${esc(x.t)}</span></div>`).join('')}</div>` : ''}</section>
+  <div class="panel">${sel ? `<section class="card">${todoView(sel)}</section><section class="card" data-timerbox>${timerView(sel)}</section>` : '<section class="card empty">Aucune tâche ce jour-là.<br>Clique un créneau pour en ajouter une.</section>'}
+  ${li.length ? `<section class="card col" style="gap:8px"><b>Périodes en cours</b>${li.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c};height:30px"></span><div><div>${esc(x.t)}</div><div class="muted small">${esc(x.d)}</div></div></div>`).join('')}</section>` : ''}</div></div>`;
+}
+// Colonnes pour les tâches qui se chevauchent (jour et semaine)
+function overlapCols(ts) { const out = {}, sorted = ts.slice().sort((a, b) => a.start - b.start || b.dur - a.dur); let group = [], end = -1; const flush = () => { const ends = []; group.forEach(t => { let c = ends.findIndex(e => e <= t.start); if (c < 0) { c = ends.length; ends.push(0); } ends[c] = t.start + t.dur; out[t.id] = [c, 0]; }); group.forEach(t => out[t.id][1] = ends.length); group = []; }; sorted.forEach(t => { if (t.start >= end && group.length) { flush(); end = -1; } group.push(t); end = Math.max(end, t.start + t.dur); }); if (group.length) flush(); return out; }
+const colStyle = (oc, id, gap) => { const [c, n] = oc[id] || [0, 1]; return n > 1 ? `left:calc(${(c / n * 100).toFixed(2)}% + ${gap}px);right:auto;width:calc(${(100 / n).toFixed(2)}% - ${gap * 2}px);` : ''; };
+function weekDays() { const t = new Date(), mon = addDays(t, -((t.getDay() + 6) % 7) + S.weekOff * 7); return [0, 1, 2, 3, 4, 5, 6].map(i => addDays(mon, i)); }
+function vSemaine() {
+  const days = weekDays(), ks = days.map(key), WH = 30;
+  const y = m => (m - WAKE()) / 60 * WH, H = (BED() - WAKE()) / 60 * WH;
+  const hrs = []; for (let h = Math.ceil(WAKE() / 60); h <= BED() / 60 - 1; h += 3) hrs.push(`<span style="position:absolute;right:0;top:${y(h * 60)}px;font-size:11px;color:var(--mute)">${pad(h)}h</span>`);
+  const tot = {}; ks.forEach(k => dayTasks(k).forEach(x => tot[x.cat] = (tot[x.cat] || 0) + x.dur));
+  const labels = {}; ks.forEach((k, i) => [...longItems(k), ...dayEvents(k)].forEach(x => { (labels[x.t] = labels[x.t] || { c: x.c, days: [] }).days.push(i); }));
+  const L = Object.entries(labels);
+  const bg = `repeating-linear-gradient(180deg,var(--line) 0 1px,transparent 1px ${WH}px),${energyGradient('180deg', 'var(--surf)', 9, 0)}`;
+  return `<div class="top"><button class="ibtn" aria-label="Semaine précédente" data-act="week" data-d="-1">‹</button><h1>Du ${days[0].getDate()} ${MC[days[0].getMonth()]} au ${days[6].getDate()} ${MC[days[6].getMonth()]}</h1><button class="ibtn" aria-label="Semaine suivante" data-act="week" data-d="1">›</button>${S.weekOff ? '<button class="btn sm" data-act="thisweek">Cette semaine</button>' : ''}
+    <span class="row muted small hideM ml" style="gap:12px">${S.cats.filter(c => tot[c.id]).map(c => `<span style="display:flex;gap:5px;align-items:center"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} ${dur(tot[c.id])}</span>`).join('')}</span><button class="btn pri" data-act="add">${tr('add')}</button></div>
+  <section class="card wk-grid" style="overflow-x:auto">
+  ${L.length ? `<div class="allday"><div class="muted small" style="grid-column:1;grid-row:1 / ${L.length + 1};align-self:center">Périodes</div>${L.map(([t, o], r) => { const segs = []; o.days.forEach(i => { const l = segs[segs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else segs.push([i, i]); }); return segs.map(([a, b]) => `<div class="adbar" title="${esc(t)}" style="grid-row:${r + 1};grid-column:${a + 2} / ${b + 3};border-color:${o.c};background:color-mix(in srgb, ${o.c} 10%, var(--surf))">${esc(t)}</div>`).join(''); }).join('')}</div>` : ''}
+  <div class="week"><div style="position:relative;margin-top:38px">${hrs.join('')}</div>
+  ${days.map(d => { const k = key(d); return `<div style="display:flex;flex-direction:column;gap:6px"><button class="whead ${k === TODAY() ? 'today' : ''}" data-act="goday" data-k="${k}">${cap(JOURS[d.getDay()])} ${d.getDate()}</button><div class="wcol" data-tl="${k}" data-scale="${WH}" style="height:${H}px;background:${bg}">
+    ${MEALS.map(([s, dd]) => `<div class="blk meal" style="top:${y(s)}px;height:${dd / 60 * WH}px;padding:0;left:0;right:0;opacity:.6"></div>`).join('')}
+    ${(() => { const wt = dayTasks(k).filter(t => catOf(t.cat).show), oc = overlapCols(wt); return wt.map(x => `<button class="blk ${x.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(x.cat)}" style="top:${y(x.start)}px;height:${Math.max(16, x.dur / 60 * WH - 1)}px;${colStyle(oc, x.id, 1)}${blkStyle(x)}" data-act="open" data-id="${x.id}" title="${esc(x.title)} · ${hm(x.start)}">${esc(x.title)}</button>`).join(''); })()}</div></div>`; }).join('')}</div>
+  <p class="muted small" style="margin:10px 0 0">Clique un créneau vide pour ajouter une tâche, un jour pour l’ouvrir. Fond en fondu : ton énergie.</p></section>
+  <div class="agenda">${days.map(d => { const k = key(d), li = [...longItems(k), ...dayEvents(k)], ts = dayTasks(k).filter(t => catOf(t.cat).show); return `<section class="card col" style="gap:8px;${k === TODAY() ? 'border-color:var(--accInk)' : ''}"><div class="top"><button class="num" style="font-size:15px" data-act="goday" data-k="${k}">${cap(JOURSL[d.getDay()])} ${d.getDate()}</button><button class="btn sm ml" data-act="addday" data-k="${k}">+ Ajouter</button></div>${li.length ? `<div class="chipline">${li.map(chip).join('')}</div>` : ''}${ts.map(x => `<button class="top" style="gap:10px;text-align:left;padding:6px 0;flex-wrap:nowrap" data-act="open" data-id="${x.id}"><span class="dot" style="background:${catOf(x.cat).color}"></span><span class="muted small" style="width:44px;flex:none">${hm(x.start)}</span><span class="${x.status === 'faite' ? 'done' : ''}" style="flex:1">${esc(x.title)}</span><span class="muted small">${dur(x.dur)}</span></button>`).join('') || '<span class="muted small">Journée libre</span>'}</section>`; }).join('')}</div>`;
+}
+const ZONES = [{ v: 'A', label: 'Zone A · Lyon, Bordeaux, Grenoble…' }, { v: 'B', label: 'Zone B · Lille, Nantes, Strasbourg…' }, { v: 'C', label: 'Zone C · Paris, Toulouse, Montpellier…' }];
+function filtersPanel() {
+  return `<section class="card col" style="gap:4px"><div class="lbl">Afficher</div>
+    ${S.cats.map(c => `<label class="chk"><input type="checkbox" class="check" ${c.show ? 'checked' : ''} data-act="fcat" data-id="${c.id}" style="accent-color:${c.color}">${esc(c.name)}</label>`).join('')}
+    ${[['hol', 'Vacances scolaires', EVC.hol], ['fer', 'Fêtes et fériés', EVC.fer], ['anniv', 'Anniversaires', EVC.anniv], ['conge', 'Mes congés', EVC.conge]].map(([f, n, c]) => `<label class="chk"><input type="checkbox" class="check" ${S.filters[f] ? 'checked' : ''} data-act="filt" data-f="${f}" style="accent-color:${c}">${n}</label>`).join('')}
+    <div class="f" style="margin-top:8px">Zone scolaire${sel('zone', S.zone, ZONES, v => { S.zone = v; save(); render(); })}</div>
+    <button class="btn sm" data-act="addev" style="margin-top:8px">+ Anniversaire, événement ou congé</button>
+    <p class="muted small" style="margin:6px 0 0">Vacances 2026-2027 d’après le calendrier officiel de l’Éducation nationale.</p></section>`;
+}
+function vMois() {
+  const t = new Date(), m = S.month || [t.getFullYear(), t.getMonth()], first = new Date(m[0], m[1], 1), st = addDays(first, -((first.getDay() + 6) % 7));
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(st, i), k = key(d); if (i >= 35 && d.getMonth() !== m[1]) break;
+    const h = S.filters.hol && holidayOn(k), ev = eventsOn(k), ts = dayTasks(k).filter(x => catOf(x.cat).show);
+    cells.push(`<div class="mcell ${d.getMonth() !== m[1] ? 'out' : ''} ${k === TODAY() ? 'today' : ''} ${h ? 'hol' : ''}" data-cell="${k}"><div class="mhead"><button class="dn" data-act="goday" data-k="${k}" aria-label="Ouvrir le ${d.getDate()} ${MOIS[d.getMonth()]}">${d.getDate()}</button>${h && (h.a === k || d.getDay() === 1 || d.getDate() === 1) ? `<span class="small hideM" style="color:${EVC.hol}">${h.t}</span>` : ''}<button class="plus" data-act="addday" data-k="${k}" aria-label="Ajouter une tâche le ${d.getDate()}">+</button></div>${ev.slice(0, 2).map(e => `<span class="ev" style="background:color-mix(in srgb, ${e.c} 18%, var(--surf))">${esc(e.t)}</span>`).join('')}${ts.slice(0, 1).map(x => `<span class="ev" style="background:color-mix(in srgb, ${catOf(x.cat).color} 16%, var(--surf))">${esc(x.title)}</span>`).join('')}<span class="bars">${ev.map(e => `<span style="flex:20;background:${e.c}"></span>`).join('')}${ts.map(x => `<span style="flex:${x.dur};background:${catOf(x.cat).color}"></span>`).join('')}</span></div>`);
+  }
+  return `<div class="top"><button class="ibtn" aria-label="Mois précédent" data-act="month" data-d="-1">‹</button><h1>${cap(MOIS[m[1]])} ${m[0]}</h1><button class="ibtn" aria-label="Mois suivant" data-act="month" data-d="1">›</button><span class="muted small hideM ml">Clique un jour pour y ajouter une tâche, son numéro pour l’ouvrir</span><button class="btn pri" data-act="add">${tr('add')}</button></div>
+  <div class="row" style="align-items:flex-start"><section style="flex:999 1 520px;display:flex;flex-direction:column;gap:6px"><div class="mgrid muted small">${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => `<span style="padding-left:4px">${x}</span>`).join('')}</div><div class="mgrid">${cells.join('')}</div></section>
+  <div class="col" style="flex:1 1 240px">${upcomingCard()}${filtersPanel()}</div></div>`;
+}
+const upcomingCard = () => { const up = upcomingList(6, 120); return `<section class="card col" style="gap:8px"><div class="lbl">À venir</div>${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${x.i === 0 ? 'aujourd’hui' : 'J-' + x.i}</span></div>`).join('') || '<span class="muted">Rien de prévu.</span>'}</section>`; };
+const curYear = () => S.year || new Date().getFullYear();
+function vAnnee() {
+  const y = curYear();
+  const months = MOIS.map((n, mi) => {
+    const f = new Date(y, mi, 1), lead = (f.getDay() + 6) % 7, len = new Date(y, mi + 1, 0).getDate(); let c = ''; for (let i = 0; i < lead; i++) c += '<span></span>';
+    for (let d = 1; d <= len; d++) {
+      const k = y + '-' + pad(mi + 1) + '-' + pad(d), h = S.filters.hol && holidayOn(k), ev = eventsOn(k), cg = ev.some(e => e.kind === 'conge'), fr = S.filters.fer && feries(y)[k], an = ev.some(e => e.kind === 'anniv'), wd = new Date(y, mi, d).getDay();
+      c += `<button data-act="addday" data-k="${k}" title="${esc([h ? 'Vacances de ' + h.t : '', ...ev.map(e => e.t)].filter(Boolean).join(' · ') || 'Ajouter une tâche')}" style="background:${cg ? 'color-mix(in srgb,#A78BFA 40%,var(--surf))' : h ? 'color-mix(in srgb,#34D399 22%,var(--surf))' : 'transparent'};color:${fr ? '#EA580C' : wd === 0 || wd === 6 ? 'var(--mute)' : 'var(--ink)'};${fr ? 'box-shadow:inset 0 0 0 1.5px #FB923C;font-weight:700' : ''}${k === TODAY() ? ';outline:2px solid var(--accInk)' : ''}">${d}${an ? '<i></i>' : ''}</button>`;
+    }
+    return `<section class="card" style="padding:10px 12px"><button class="num" style="font-size:14px" data-act="gomonth" data-y="${y}" data-m="${mi}">${cap(n)}</button><div class="mini" style="margin-top:6px">${c}</div></section>`;
+  });
+  const conges = S.events.filter(e => e.type === 'conge' && (e.date.startsWith(String(y)) || (e.end || '').startsWith(String(y))));
+  let jours = 0; conges.forEach(e => { let n = 0; for (let d = parseKey(e.date); key(d) <= (e.end || e.date) && n < 400; d = addDays(d, 1), n++) { const w = d.getDay(); if (d.getFullYear() === y && w && w !== 6 && !feries(y)[key(d)]) jours++; } });
+  const ponts = Object.keys(feries(y)).filter(k => [2, 4].includes(parseKey(k).getDay())).sort().map(parseKey);
+  return `<div class="top"><button class="ibtn" aria-label="Année précédente" data-act="year" data-d="-1">‹</button><h1>${y}</h1><button class="ibtn" aria-label="Année suivante" data-act="year" data-d="1">›</button>
+    <span class="row muted small hideM" style="gap:12px;margin-left:12px"><span><span class="dot" style="background:color-mix(in srgb,#34D399 40%,var(--surf))"></span> Vacances zone ${S.zone}</span><span><span class="dot" style="background:#A78BFA"></span> Mes congés</span><span style="color:#EA580C">Férié</span><span><span class="dot" style="width:6px;height:6px;background:#F472B6"></span> Anniversaire</span></span><button class="btn pri ml" data-act="add">${tr('add')}</button></div>
+  <div class="row" style="align-items:flex-start"><div class="ygrid" style="flex:999 1 560px">${months.join('')}</div>
+  <div class="col" style="flex:1 1 240px"><section class="card col" style="gap:8px"><div class="lbl">Mes congés ${y}</div><div><span class="num" style="font-size:30px">${jours}</span> <span class="muted">jours ouvrés posés</span></div>${conges.map(e => `<div class="small">${esc(e.title)} <span class="muted">· ${parseKey(e.date).getDate()} ${MC[parseKey(e.date).getMonth()]}${e.end && e.end !== e.date ? ' → ' + parseKey(e.end).getDate() + ' ' + MC[parseKey(e.end).getMonth()] : ''}</span></div>`).join('')}${ponts.length ? `<div class="muted small">Ponts possibles : ${ponts.map(d => JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MC[d.getMonth()]).join(', ')}</div>` : ''}<button class="btn sm" data-act="addev" data-type="conge">+ Poser des congés</button></section>${filtersPanel()}</div></div>
+  <p class="muted small" style="margin:0">Clique un jour pour y ajouter une tâche, le nom d’un mois pour l’ouvrir.</p>`;
+}
+function vObjectifs() {
+  const T = TODAY(), days = [...Array(14)].map((_, i) => key(addDays(new Date(), i - 13)));
+  return `<div class="top"><h1>${tr('objectifs')}</h1></div><div class="grid2">
+  <section class="card col" style="gap:12px"><div class="top"><h2>Objectifs</h2><button class="btn sm ml" data-act="newgoal">+ Objectif</button></div>
+    ${S.goals.map(g => { const done = g.parts.filter(p => { const t = findTask(p.taskId); return t && t.status === 'faite'; }).length, placed = g.parts.filter(p => p.taskId && findTask(p.taskId)).length; return `<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:10px"><div class="top"><b>${esc(g.title)}</b><span class="muted small ml">avant le ${parseKey(g.due).getDate()} ${MOIS[parseKey(g.due).getMonth()]}</span></div><div style="height:8px;border-radius:4px;background:var(--line)"><div style="width:${done / Math.max(1, g.parts.length) * 100}%;height:8px;border-radius:4px;background:var(--acc)"></div></div>${g.parts.map(p => { const t = findTask(p.taskId); return `<div class="top small" style="justify-content:space-between"><span>${esc(p.t)} <span class="muted">· ${dur(p.d)}</span></span><span class="${t ? 'link' : 'muted'}">${t ? (t.status === 'faite' ? 'faite' : dayLabel(t.date) + ' ' + hm(t.start)) : 'à placer'}</span></div>`; }).join('')}<div class="row" style="gap:8px">${placed < g.parts.length ? `<button class="btn sm pri" data-act="spread" data-id="${g.id}">Répartir dans mon planning</button>` : '<span class="muted small">Toutes les étapes sont planifiées.</span>'}<button class="btn sm ml" data-act="delgoal" data-id="${g.id}">Supprimer</button></div></div>`; }).join('') || '<p class="muted" style="margin:0">Un objectif se découpe en étapes, que Tempo place sur tes meilleurs créneaux avant l’échéance.</p>'}</section>
+  <section class="card col" style="gap:12px"><div class="top"><h2>Habitudes et séries</h2><button class="btn sm ml" data-act="newhabit">+ Habitude</button></div>
+    ${S.habits.map(h => `<div class="col" style="gap:6px;border-top:1px solid var(--line);padding-top:10px"><div class="top"><label class="chk"><input type="checkbox" class="check" ${h.days[T] ? 'checked' : ''} data-act="habit" data-id="${h.id}"><b>${esc(h.name)}</b></label><span class="num ml" style="font-size:18px">${streak(h)} <span class="muted small">jours d’affilée</span></span><button class="ibtn" data-act="delhabit" data-id="${h.id}" aria-label="Supprimer l’habitude ${esc(h.name)}">✕</button></div><div class="hb" aria-label="14 derniers jours">${days.map(k => `<span title="${k}" style="${h.days[k] ? 'background:var(--acc)' : ''}"></span>`).join('')}</div></div>`).join('') || '<p class="muted" style="margin:0">Coche chaque jour ce que tu veux ancrer : lecture, sport, méditation…</p>'}</section></div>`;
+}
+const SCOPES = [{ v: 'all', label: 'Tout le planning, avec les détails' }, { v: 'cats', label: 'Seulement certaines catégories' }, { v: 'busy', label: 'Seulement les créneaux pris, sans détail' }];
+let shareDraft = { scope: 'busy', cats: [] };
+function vPartage() {
+  const live = API.ok && S.user;
+  return `<div class="top"><h1>${tr('partage')}</h1></div><div class="grid2">
+  <section class="card col" style="gap:12px"><h2>Partager mon planning</h2>
+    <form data-form="share" class="col" style="gap:12px">
+      <label class="f">Avec qui<input class="inp" name="email" type="email" maxlength="200" ${live ? 'required' : ''} placeholder="prenom@exemple.fr" autocomplete="email"></label>
+      <div class="f">Ce que la personne voit${sel('scope', shareDraft.scope, SCOPES, v => { shareDraft.scope = v; render(); })}</div>
+      ${shareDraft.scope === 'cats' ? `<div class="chips" role="group" aria-label="Catégories partagées">${S.cats.map(c => `<button type="button" data-act="sharecat" data-id="${c.id}" aria-pressed="${shareDraft.cats.includes(c.id)}"><span class="dot" style="background:${c.color};margin-right:6px"></span>${esc(c.name)}</button>`).join('')}</div>` : ''}
+      <p class="muted small" style="margin:0">${shareDraft.scope === 'busy' ? 'La personne voit seulement « occupé » sur tes créneaux : idéal pour trouver un moment commun sans rien dévoiler.' : shareDraft.scope === 'cats' ? 'Seules les tâches des catégories choisies sont visibles, avec leur titre et leur horaire.' : 'La personne voit toutes tes tâches, leur titre, leur horaire et leur catégorie. Lecture seule.'}</p>
+      <div class="row" style="gap:8px">${live ? '<button class="btn pri">Partager par e-mail</button>' : ''}<button type="button" class="btn${live ? '' : ' pri'}" data-act="shareics">Exporter ce partage en .ics</button></div>
+      ${live ? '' : `<p class="small" style="margin:0;color:var(--ink2)">${API.ok ? 'Connecte-toi pour partager par lien, mis à jour en direct.' : 'Le partage par lien en direct arrive quand le serveur est branché. En attendant, l’export .ics fonctionne avec Google Agenda, Outlook et Apple Calendrier.'}</p>`}
+    </form></section>
+  <section class="card col" style="gap:10px"><h2>Partages actifs</h2>${S.shares.length ? S.shares.map(s => `<div class="set"><div class="grow"><b>${esc(s.email)}</b><div class="muted small">${esc((SCOPES.find(x => x.v === s.scope) || {}).label || '')}${s.scope === 'cats' ? ' : ' + s.cats.map(c => esc(catOf(c).name)).join(', ') : ''}</div></div><button class="btn sm" data-act="unshare" data-id="${s.id}">Arrêter</button></div>`).join('') : '<p class="muted" style="margin:0">Aucun partage pour l’instant.</p>'}
+    <div style="border-top:1px solid var(--line);padding-top:10px" class="small ink2">Pour envoyer <b>une seule tâche</b> sans partager ton planning : ouvre la tâche puis « Envoyer à quelqu’un ». La personne reçoit le créneau par e-mail et peut l’accepter, même sans compte.</div></section>
+  <section class="card col" style="gap:10px"><h2>Tâches reçues</h2>${S.inbox.map(x => `<div class="set"><div class="grow"><b>${esc(x.title)}</b><div class="muted small">de ${esc(x.from)} · ${dayLabel(x.date)} ${hm(x.start)} · ${dur(x.dur)}${x.msg ? ' · « ' + esc(x.msg) + ' »' : ''}</div></div><button class="btn sm pri" data-act="accept" data-id="${x.id}">Accepter</button><button class="btn sm" data-act="decline" data-id="${x.id}">Refuser</button></div>`).join('') || '<p class="muted" style="margin:0">Aucune tâche en attente.</p>'}</section>
+  <section class="card col" style="gap:10px"><h2>Tâches envoyées</h2>${S.sent.slice(-8).reverse().map(x => `<div class="set"><div class="grow"><b>${esc(x.title)}</b><div class="muted small">à ${esc(x.to)} · ${dayLabel(x.date)} ${hm(x.start)}${x.assign ? ' · confiée' : ''}</div></div><span class="tag">${x.status === 'accepted' ? 'acceptée' : x.status === 'declined' ? 'refusée' : x.via === 'mail' ? 'envoyée par ta messagerie' : 'en attente'}</span></div>`).join('') || '<p class="muted" style="margin:0">Rien d’envoyé pour l’instant.</p>'}</section></div>`;
+}
+const REM = [{ v: '0', label: 'Aucun rappel' }, { v: '15', label: '15 min avant' }, { v: '60', label: '1 h avant' }, { v: '15,60', label: '1 h et 15 min avant' }, { v: '1440', label: 'La veille' }];
+function timeOptions(from, to, step) { const o = []; for (let m = from; m <= to; m += step) o.push({ v: m, label: hm(m) }); return o; }
+function vReglages() {
+  const sw = (on, act, extra) => `<button class="switch" role="switch" aria-checked="${!!on}" data-act="${act}" ${extra || ''}></button>`;
+  const np = 'Notification' in window ? Notification.permission : 'unsupported';
+  return `<div class="top"><h1>${tr('reglages')}</h1></div><div class="grid2">
+  <section class="card"><h2>Compte et données</h2>
+    ${S.user ? `<div class="set"><span class="av">${esc(S.user.name[0] || '?')}</span><div class="grow"><b>${esc(S.user.name)}</b><div class="muted small">${esc(S.user.email)} · synchronisé</div></div><button class="btn sm" data-act="logout">Se déconnecter</button></div>`
+      : `<div class="set"><span class="grow ink2">${API.ok ? 'Tu utilises Tempo sans compte : tes données restent sur cet appareil.' : 'Mode local : tes données restent sur cet appareil. Les comptes arrivent quand le serveur est branché.'}</span>${API.ok ? '<button class="btn sm pri" data-act="login">Créer un compte</button>' : ''}</div>`}
+    <div class="set"><span class="grow">Sauvegarde complète (.json)</span><button class="btn sm" data-act="exportjson">Télécharger</button><label class="btn sm" style="cursor:pointer">Restaurer<input type="file" accept="application/json,.json" data-act="importjson" class="sr"></label></div>
+    <div class="set"><span class="grow">Exporter mon planning (.ics)</span><button class="btn sm" data-act="ics">Télécharger</button></div>
+    <div class="set"><span class="grow">Importer un agenda (.ics de Google, Outlook, Apple)</span><label class="btn sm" style="cursor:pointer">Choisir un fichier<input type="file" accept="text/calendar,.ics" data-act="importics" class="sr"></label></div>
+    <div class="set"><span class="grow">Charger un exemple de planning</span><button class="btn sm" data-act="sample">Charger</button></div>
+    <div class="set"><span class="grow" style="color:#F87171">Effacer toutes mes données de cet appareil</span><button class="btn sm" data-act="wipe">Effacer</button></div></section>
+  <section class="card"><h2>Apparence</h2>
+    <div class="set"><span class="grow">Thème</span><div style="width:220px">${sel('theme2', S.theme, Object.entries(THEMES).map(([v, t]) => ({ v, label: t.n, dot: t.sw })), v => { S.theme = v; save(true); render(); })}</div></div>
+    <div class="set"><span class="grow">Couleur de mise en avant</span><div class="sw">${ACCENTS.map((x, i) => `<button aria-label="${x.n}" aria-pressed="${i === S.accent}" style="background:${x.c}" data-act="accent" data-i="${i}"></button>`).join('')}</div></div>
+    <div class="set"><span class="grow">Taille du texte</span><div style="width:160px">${sel('size', S.a11y.size, [90, 100, 110, 120, 130].map(v => ({ v, label: v + ' %' })), v => { S.a11y.size = +v; save(true); render(); })}</div></div>
+    <div class="set"><span class="grow">Mode daltonien (motifs sur les catégories)</span>${sw(S.a11y.cb, 'cb')}</div>
+    <div class="set"><span class="grow">Langue</span><div style="width:200px">${sel('lang', S.lang, [{ v: 'fr', label: 'Français' }, { v: 'en', label: 'English (partiel)' }], v => { S.lang = v; save(true); render(); })}</div></div></section>
+  <section class="card"><div class="top"><h2>Catégories</h2><button class="btn sm ml" data-act="newcat">+ Catégorie</button></div>${S.cats.map(c => `<div class="set"><span class="dot" style="background:${c.color};width:22px;height:22px;border-radius:7px"></span><span class="grow">${esc(c.name)}</span><button class="btn sm" data-act="editcat" data-id="${c.id}">Modifier</button></div>`).join('')}</section>
+  <section class="card"><h2>Mon rythme et mes rappels</h2>
+    <div class="set"><span class="grow">Lever</span><div style="width:130px">${sel('wake', S.rhythm.wake, timeOptions(300, 660, 15), v => { S.rhythm.wake = +v; save(); render(); })}</div></div>
+    <div class="set"><span class="grow">Coucher</span><div style="width:130px">${sel('bed', S.rhythm.bed, timeOptions(1200, 1440, 15).map(o => ({ ...o, label: o.v === 1440 ? '00:00' : o.label })), v => { S.rhythm.bed = +v; save(); render(); })}</div></div>
+    <div class="set"><span class="grow">Repas protégés</span><span class="muted">07:30 · 12:30 · 19:30</span></div>
+    <div class="set"><span class="grow">Rappel par défaut des nouvelles tâches</span><div style="width:210px">${sel('defrem', String(S.notif.def ?? 15).replace(/^$/, '0'), REM, v => { S.notif.def = v; save(); render(); })}</div></div>
+    <div class="set"><span class="grow">Rappel des anniversaires</span><div style="width:210px">${sel('bday', S.notif.birthdays, [{ v: 0, label: 'Le jour même' }, { v: 1, label: 'La veille' }, { v: 3, label: '3 jours avant' }, { v: 7, label: 'Une semaine avant' }], v => { S.notif.birthdays = +v; save(); render(); })}</div></div>
+    <div class="set"><span class="grow">Notifications du navigateur<div class="muted small">${np === 'granted' ? 'Activées. Elles s’affichent tant que Tempo est ouvert dans un onglet ou installé.' : np === 'denied' ? 'Bloquées dans les réglages du navigateur.' : np === 'unsupported' ? 'Non prises en charge par ce navigateur.' : 'Pour recevoir les rappels 1 h et 15 min avant.'}</div></span>${np === 'default' ? '<button class="btn sm pri" data-act="notifperm">Activer</button>' : ''}</div></section>
+  <section class="card"><h2>À propos</h2><p class="ink2" style="margin:8px 0">Tempo fonctionne d’abord sur ton appareil : rien ne part sur Internet sans compte. Aucun traceur publicitaire, aucune police ou ressource chargée depuis un autre site.</p><p class="muted small" style="margin:0">Polices Inter et Space Grotesk sous licence SIL Open Font License 1.1.</p></section></div>`;
+}
+
+// ---------------------------------------------------------------- statistiques (sans IA : uniquement du calcul)
+function doneIn(fromK, toK) { return S.tasks.filter(t => !t.rec && t.status === 'faite' && t.date >= fromK && t.date <= toK); }
+function vStats() {
+  const range = S.statsRange, T = TODAY(), from = key(addDays(new Date(), -(range - 1)));
+  const done = doneIn(from, T), planned = S.tasks.filter(t => !t.rec && t.date >= from && t.date <= T);
+  const total = done.reduce((a, t) => a + (t.real || t.dur), 0);
+  const byCat = S.cats.map(c => ({ c, m: done.filter(t => t.cat === c.id).reduce((a, t) => a + (t.real || t.dur), 0) })).filter(x => x.m > 0).sort((a, b) => b.m - a.m);
+  const withReal = done.filter(t => t.real && t.est);
+  const ok = withReal.filter(t => Math.abs(t.real - t.est) / t.est <= 0.15).length;
+  const fam = {}; withReal.forEach(t => { const f = family(t.title); (fam[f] = fam[f] || { title: t.title, n: 0, est: 0, real: 0 }); fam[f].n++; fam[f].est += t.est; fam[f].real += t.real; });
+  const fams = Object.values(fam).filter(f => f.n >= 1).map(f => ({ ...f, gap: (f.real - f.est) / f.est })).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, 8);
+  const weeks = []; const mon = addDays(new Date(), -((new Date().getDay() + 6) % 7));
+  for (let i = 11; i >= 0; i--) { const a = addDays(mon, -7 * i), b = addDays(a, 6); weeks.push({ a, m: doneIn(key(a), key(b)).reduce((s, t) => s + (t.real || t.dur), 0) }); }
+  const maxCat = Math.max(1, ...byCat.map(x => x.m)), maxW = Math.max(60, ...weeks.map(w => w.m));
+  const mainEl = $('#main'), cs = mainEl ? getComputedStyle(mainEl) : null, inner = mainEl ? mainEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 900;
+  const cols = Math.max(1, Math.floor((inner + 16) / 346)), W = Math.max(280, Math.round((inner - 16 * (cols - 1)) / cols - 38)), Wf = Math.max(280, Math.round(inner - 38)), BH = 22;
+  const catChart = byCat.length ? `<svg class="chart" viewBox="0 0 ${W} ${byCat.length * (BH + 10)}" width="100%" role="img" aria-label="Temps réalisé par catégorie">${byCat.map((x, i) => { const w = Math.max(4, (W - 200) * x.m / maxCat), yy = i * (BH + 10); return `<g data-tip="${esc(x.c.name)} · ${dur(x.m)} · ${Math.round(x.m / total * 100)} %"><text x="0" y="${yy + 15}" class="val">${esc(x.c.name)}</text><rect x="110" y="${yy}" width="${w}" height="${BH}" rx="4" fill="${x.c.color}"/><text x="${116 + w}" y="${yy + 15}">${dur(x.m)} · ${Math.round(x.m / total * 100)} %</text></g>`; }).join('')}</svg>` : '<div class="empty">Termine des tâches pour voir où passe ton temps.</div>';
+  const CH = 150, bw = (W - 40) / 12;
+  const weekChart = `<svg class="chart" viewBox="0 0 ${W} ${CH + 24}" width="100%" role="img" aria-label="Heures réalisées par semaine sur 12 semaines"><line x1="30" y1="${CH}" x2="${W}" y2="${CH}" stroke="var(--line2)"/><text x="0" y="12">${Math.round(maxW / 60)} h</text><text x="0" y="${CH}">0</text>${weeks.map((w, i) => { const h = w.m / maxW * (CH - 10), x = 34 + i * bw; return `<g data-tip="Semaine du ${w.a.getDate()} ${MC[w.a.getMonth()]} · ${dur(w.m)}"><rect x="${x}" y="0" width="${bw - 2}" height="${CH}" fill="transparent"/><rect x="${x + 4}" y="${CH - Math.max(h, w.m ? 3 : 0)}" width="${bw - 10}" height="${Math.max(h, w.m ? 3 : 0)}" rx="4" fill="var(--acc)" opacity="${i === 11 ? 1 : 0.7}"/>${i % 2 === 1 || i === 11 ? `<text x="${x + bw / 2 - 1}" y="${CH + 16}" text-anchor="middle">${w.a.getDate()} ${MC[w.a.getMonth()]}</text>` : ''}</g>`; }).join('')}</svg>`;
+  const maxG = Math.max(0.2, ...fams.map(f => Math.abs(f.gap))), mid = Wf / 2 + 60, half = Wf - mid - 70;
+  const gapChart = fams.length ? `<svg class="chart" viewBox="0 0 ${Wf} ${fams.length * 30 + 20}" width="100%" role="img" aria-label="Écart entre durée estimée et durée réelle"><text x="${mid - 6}" y="10" text-anchor="end">plus rapide</text><text x="${mid + 6}" y="10">plus long</text><line x1="${mid}" y1="14" x2="${mid}" y2="${fams.length * 30 + 18}" stroke="var(--mute)"/>${fams.map((f, i) => { const w = Math.abs(f.gap) / maxG * half, yy = 20 + i * 30, pos = f.gap >= 0; return `<g data-tip="${esc(f.title)} · prévu ${dur(f.est / f.n)}, réel ${dur(f.real / f.n)} en moyenne (${f.n} fois)"><text x="0" y="${yy + 14}" class="val">${esc(f.title.length > 26 ? f.title.slice(0, 25) + '…' : f.title)}</text><rect x="${pos ? mid + 1 : mid - 1 - w}" y="${yy}" width="${Math.max(2, w)}" height="20" rx="4" fill="${pos ? '#E76624' : '#338CED'}"/><text x="${pos ? mid + w + 6 : mid - w - 6}" y="${yy + 14}" text-anchor="${pos ? 'start' : 'end'}">${pos ? '+' : '−'}${Math.round(Math.abs(f.gap) * 100)} %</text></g>`; }).join('')}</svg>` : '<div class="empty">Utilise Démarrer et Terminer pour comparer tes estimations au temps réel.</div>';
+  const rate = planned.length ? Math.round(done.length / planned.length * 100) : 0;
+  return `<div class="top"><h1>${tr('stats')}</h1><div class="seg ml" role="group" aria-label="Période">${[[7, '7 jours'], [30, '30 jours'], [84, '12 semaines']].map(([v, l]) => `<button data-act="range" data-v="${v}" aria-pressed="${range === v}">${l}</button>`).join('')}</div></div>
+  <div class="row">${[[dur(total), 'de travail réalisé'], [done.length, 'tâches terminées'], [rate + ' %', 'des tâches prévues faites'], [withReal.length ? Math.round(ok / withReal.length * 100) + ' %' : '–', 'd’estimations justes (à 15 % près)']].map(([n, l]) => `<section class="card stat" style="flex:1 1 180px"><span class="num">${n}</span><span class="muted">${l}</span></section>`).join('')}</div>
+  <div class="grid2">
+    <section class="card col" style="gap:10px"><h2>Où passe ton temps</h2>${catChart}</section>
+    <section class="card col" style="gap:10px"><h2>Heures par semaine</h2>${weekChart}</section>
+    <section class="card col full" style="gap:10px"><div class="top"><h2>Estimé ou réel : où tu te trompes</h2><span class="muted small ml">en moyenne par type de tâche</span></div>${gapChart}
+      ${fams.length ? `<details><summary class="small muted" style="cursor:pointer">Voir le tableau</summary><table class="data" style="margin-top:8px"><thead><tr><th>Tâche</th><th class="n">Fois</th><th class="n">Prévu</th><th class="n">Réel</th><th class="n">Écart</th></tr></thead><tbody>${fams.map(f => `<tr><td>${esc(f.title)}</td><td class="n">${f.n}</td><td class="n">${dur(f.est / f.n)}</td><td class="n">${dur(f.real / f.n)}</td><td class="n">${f.gap >= 0 ? '+' : '−'}${Math.round(Math.abs(f.gap) * 100)} %</td></tr>`).join('')}</tbody></table></details>` : ''}</section>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- fenêtres
+let M = null;
+const freeColors = () => PALETTE.filter(c => !S.cats.some(x => x.color.toLowerCase() === c.toLowerCase()));
+function firstFree(k, d) { const b = busy(k), st = k === TODAY() ? Math.ceil((nowMin() + 10) / 15) * 15 : 540; for (let s = Math.max(st, 480); s + d <= BED() - 30; s += 15) if (!b.some(([x, y]) => s < y && s + d > x)) return s; return 600; }
+function openTask(pre) {
+  pre = pre || {};
+  const t = pre.id ? findTask(pre.id) : null, master = t && (t.occ || t.parent) ? findTask(t.master || t.parent) : t && t.rec ? t : null;
+  const defRem = String(S.notif.def ?? '15');
+  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', lieu: t.lieu, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
+    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, lieu: '', trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '30/5' };
+  if (!t) { const p = M.title && proposed(M.title, M.d); if (p && !pre.d) M.d = p.v; if (M.mat == null) M.mat = firstFree(M.mday, M.d); }
+  renderModal();
+}
+function availStrip(k, s, d, ignore) {
+  const b = busy(k, ignore);
+  return `<div class="avail" aria-hidden="true">${b.map(([x, y, , n]) => `<div title="${esc(n)} ${hm(x)}–${hm(y)}" style="left:${pct(x)};width:${wpct(x, y)};background:var(--line2)"></div>`).join('')}<div style="left:${pct(s)};width:${wpct(s, s + d)};background:var(--acc);opacity:.85"></div></div><div class="top muted small" style="justify-content:space-between;margin-top:-8px"><span>${hm(WAKE())}</span><span>gris : déjà pris · couleur : ta tâche</span><span>${hm(BED())}</span></div>`;
+}
+function timeSelOpts(k, d, ignore) {
+  const b = busy(k, ignore), out = [];
+  for (let m = WAKE(); m < BED(); m += 15) { const c = b.find(([x, y]) => m < y && m + d > x); out.push({ v: m, label: hm(m), meta: c ? 'pris · ' + c[3] : energyAt(m) >= 0.9 ? 'libre · énergie haute' : 'libre' }); }
+  return out;
+}
+const CATOPTS = () => [...S.cats.map(c => ({ v: c.id, label: c.name, sw: c.color })), { sep: true }, { v: '__new', label: '+ Nouvelle catégorie' }];
+function taskModal() {
+  const p = M.title ? proposed(M.title, M.d) : null, ign = M.id ? (M.id.split('@')[0]) : null;
+  const sl = M.mode === 'sugg' ? suggest(M.d, M.energy, ign, 7, M.importance) : []; M.slots = sl;
+  const cf = M.mode === 'manual' && conflict(M.mday, M.mat, M.d, M.id);
+  const pick = M.mode === 'manual' ? { k: M.mday, s: M.mat } : sl[M.pick];
+  const nc = M.newCat;
+  const r = M.rec;
+  return `<form class="modal" data-form="task" aria-label="${M.id ? 'Modifier la tâche' : 'Nouvelle tâche'}"><div class="top"><h2>${M.id ? 'Modifier la tâche' : 'Nouvelle tâche'}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
+    ${M.id && (M.scope === 'one' || M.recurring) && findTask(M.id) && (findTask(M.id).occ || findTask(M.id).parent) ? `<div class="seg" role="group" aria-label="Portée de la modification"><button type="button" data-act="mscope" data-v="one" aria-pressed="${M.scope === 'one'}">Cette fois</button><button type="button" data-act="mscope" data-v="all" aria-pressed="${M.scope === 'all'}">Toute la série</button></div>` : ''}
+    <label class="f">Titre<input class="inp" name="title" value="${esc(M.title)}" maxlength="120" required data-live="title" autocomplete="off"></label>
+    <div class="row" style="gap:10px"><div class="f" style="flex:1 1 180px">Catégorie${nc ? '' : sel('mcat', M.cat, CATOPTS(), v => { if (v === '__new') { M.newCat = { name: '', color: freeColors()[0] || PALETTE[0] }; } else M.cat = v; renderModal(); })}</div>
+      <div class="f" style="flex:1 1 150px">Durée<span class="step" style="align-self:flex-start"><button type="button" aria-label="Moins 5 minutes" data-act="md" data-d="-5">−</button><span>${dur(M.d)}</span><button type="button" aria-label="Plus 5 minutes" data-act="md" data-d="5">+</button></span></div></div>
+    ${nc ? `<div class="card col" style="gap:10px;background:var(--field);padding:12px"><div class="top"><b class="small">Nouvelle catégorie</b><button type="button" class="ml small muted" data-act="cancelcat">Annuler</button></div><input class="inp" data-live="ncname" maxlength="40" placeholder="Nom, par exemple Famille" value="${esc(nc.name)}" aria-label="Nom de la catégorie"><div class="sw" role="group" aria-label="Couleur">${PALETTE.map(c => { const taken = S.cats.some(x => x.color.toLowerCase() === c.toLowerCase()); return `<button type="button" style="background:${c}" aria-label="${c}${taken ? ', déjà prise' : ''}" aria-pressed="${nc.color === c}" ${taken ? 'disabled' : ''} data-act="nccolor" data-c="${c}"></button>`; }).join('')}</div><span class="muted small">Les couleurs déjà prises sont grisées.</span></div>` : ''}
+    ${p ? `<div class="muted small" style="margin-top:-6px">Proposé ${dur(p.v)} d’après tes ${p.n} dernières fois. Tu restes libre de changer.</div>` : ''}
+    <div class="row" style="gap:16px;align-items:center"><div class="f">Importance<div class="chips">${[[1, 'Basse'], [2, 'Normale'], [3, 'Haute']].map(([v, l]) => `<button type="button" data-act="mimp" data-v="${v}" aria-pressed="${M.importance === v}">${l}</button>`).join('')}</div></div>
+      <div class="f">Énergie demandée<div class="chips">${['haute', 'moyenne', 'basse'].map(v => `<button type="button" data-act="men" data-v="${v}" aria-pressed="${M.energy === v}">${cap(v)}</button>`).join('')}</div></div></div>
+    <div class="set" style="padding:4px 0;border:0"><span class="grow">Déplaçable<div class="muted small">${M.movable ? 'Tempo peut la décaler si la journée déborde.' : 'Rendez-vous fixe : elle ne bouge jamais.'}</div></span><button type="button" class="switch" role="switch" aria-checked="${M.movable}" data-act="mmov" aria-label="Déplaçable"></button></div>
+    <div class="set" style="padding:4px 0;border:0"><span class="grow">Récurrente</span><button type="button" class="switch" role="switch" aria-checked="${M.recurring}" data-act="mrec" aria-label="Récurrente"></button></div>
+    ${M.recurring ? `<div class="card col" style="gap:10px;background:var(--field);padding:12px">
+      <div class="row" style="gap:10px"><div class="f" style="flex:1 1 150px">Répéter${sel('rfreq', r.freq, [{ v: 'daily', label: 'Chaque jour' }, { v: 'weekly', label: 'Chaque semaine' }, { v: 'monthly', label: 'Chaque mois' }], v => { r.freq = v; renderModal(); })}</div>
+      <div class="f" style="flex:1 1 120px">Tous les${sel('revery', r.every, [1, 2, 3, 4].map(v => ({ v, label: v === 1 ? (r.freq === 'daily' ? '1 jour' : r.freq === 'weekly' ? '1 semaine' : '1 mois') : v + (r.freq === 'daily' ? ' jours' : r.freq === 'weekly' ? ' semaines' : ' mois') })), v => { r.every = +v; renderModal(); })}</div></div>
+      ${r.freq === 'weekly' ? `<div class="chips" role="group" aria-label="Jours">${[1, 2, 3, 4, 5, 6, 0].map(dd => `<button type="button" data-act="rday" data-v="${dd}" aria-pressed="${r.days.includes(dd)}">${cap(JOURS[dd])}</button>`).join('')}</div>` : ''}
+      <div class="f">Période<div class="seg"><button type="button" data-act="runtil" data-v="never" aria-pressed="${!r.until}">Sans fin</button><button type="button" data-act="runtil" data-v="date" aria-pressed="${!!r.until}">Jusqu’à une date</button></div></div>
+      ${r.until ? datef('ruid', r.until, v => { r.until = v < M.mday ? M.mday : v; renderModal(); }) : ''}
+      <span class="muted small">À partir du ${parseKey(M.mode === 'manual' ? M.mday : (pick ? pick.k : M.mday)).getDate()} ${MOIS[parseKey(M.mode === 'manual' ? M.mday : (pick ? pick.k : M.mday)).getMonth()]} · ${esc(recLabel(r))}</span></div>` : ''}
+    <div class="row" style="gap:10px"><div class="f" style="flex:1 1 200px">Rappel${sel('mrem', M.reminders, REM, v => { M.reminders = v; renderModal(); })}</div><div class="f" style="flex:1 1 200px">Séquence de travail${sel('mseq', M.seq, [{ v: '30/5', label: '30 min · 5 min de pause' }, { v: '25/5', label: '25 · 5' }, { v: '50/10', label: '50 · 10' }, { v: '0/0', label: 'Sans séquence' }], v => { M.seq = v; renderModal(); })}</div></div>
+    <div class="row" style="gap:10px"><label class="f" style="flex:2 1 180px">Lieu (facultatif)<input class="inp" data-live="lieu" maxlength="120" value="${esc(M.lieu)}" placeholder="ex. Cabinet dentaire"></label><label class="f" style="flex:1 1 100px">Trajet (min)<input class="inp" data-live="trajet" type="number" inputmode="numeric" min="0" max="240" step="5" value="${M.trajet}"></label></div>
+    <div class="seg" role="group" aria-label="Choix du créneau"><button type="button" data-act="mmode" data-v="sugg" aria-pressed="${M.mode === 'sugg'}">Créneaux suggérés</button><button type="button" data-act="mmode" data-v="manual" aria-pressed="${M.mode === 'manual'}">Choisir moi-même</button></div>
+    ${M.mode === 'sugg' ? `<div class="col" style="gap:8px">${sl.map((s, i) => `<button type="button" class="slot" data-act="mpick" data-i="${i}" aria-pressed="${i === M.pick}"><b>${dayLabel(s.k)} ${hm(s.s)} → ${hm(s.s + M.d)}</b>${i === 0 ? ' <span class="small link">· recommandé</span>' : ''}<div class="muted small">${cap(s.why)}</div></button>`).join('') || '<div class="muted">Aucun créneau libre sur 7 jours : choisis toi-même.</div>'}</div>`
+    : `<div class="row" style="gap:10px"><div class="f" style="flex:1 1 220px">Jour${datef('mday', M.mday, v => { M.mday = v; renderModal(); })}</div><div class="f" style="flex:1 1 160px">Heure${sel('mat', M.mat, timeSelOpts(M.mday, M.d, M.id), v => { M.mat = +v; renderModal(); })}</div></div>${availStrip(M.mday, M.mat, M.d, M.id)}<div class="small" style="color:${cf ? '#EA580C' : 'var(--accInk)'}">${cf ? 'Chevauche « ' + esc(cf[3]) + ' » (' + hm(cf[0]) + '–' + hm(cf[1]) + '). Tu peux quand même planifier.' : 'Créneau libre.'}</div>`}
+    <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri" ${pick ? '' : 'disabled'}>${M.id ? 'Enregistrer' : 'Planifier' + (pick ? ' ' + dayLabel(pick.k).toLowerCase() + ' à ' + hm(pick.s) : '')}</button></div></form>`;
+}
+function saveTaskModal(title) {
+  const pick = M.mode === 'manual' ? { k: M.mday, s: M.mat } : M.slots[M.pick]; if (!pick) return;
+  if (M.newCat) { const n = M.newCat.name.trim(); if (!n) { toast('Donne un nom à la nouvelle catégorie'); return; } const c = { id: uid(), name: n.slice(0, 40), color: M.newCat.color, show: true }; S.cats.push(c); M.cat = c.id; M.newCat = null; }
+  const rem = M.reminders === '0' ? [] : M.reminders.split(',').map(Number);
+  const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, reminders: rem, lieu: M.lieu.slice(0, 120), trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
+  const rec = M.recurring ? { freq: M.rec.freq, every: M.rec.every || 1, days: M.rec.freq === 'weekly' ? (M.rec.days.length ? M.rec.days : [parseKey(pick.k).getDay()]) : [], until: M.rec.until && M.rec.until >= pick.k ? M.rec.until : null } : null;
+  let t;
+  if (M.id) {
+    const cur = findTask(M.id), masterId = cur && (cur.master || cur.parent);
+    if (masterId && M.scope === 'all') { t = S.tasks.find(x => x.id === masterId); Object.assign(t, fields, { start: pick.s, rec: rec || t.rec }); if (!rec) { t.rec = { ...t.rec, until: key(addDays(parseKey(cur.date), -1)) }; } }
+    else { t = mut(M.id); Object.assign(t, fields, { date: pick.k, start: pick.s }); if (rec && !t.parent) { t.rec = rec; t.type = 'recurrente'; } else if (!rec && t.rec) { t.rec = null; t.type = 'ponctuelle'; } }
+  } else {
+    t = mk({ ...fields, date: pick.k, start: pick.s, est: M.d, rec, type: rec ? 'recurrente' : 'ponctuelle' });
+    S.tasks.push(t);
+  }
+  S.sel = rec && !M.id ? t.id + '@' + pick.k : t.id; S.day = pick.k;
+  closeModal(); save(); render();
+  toast(`« ${t.title} » ${M && M.id ? 'modifiée' : 'planifiée ' + dayLabel(pick.k).toLowerCase() + ' à ' + hm(pick.s)}${rec ? ' · ' + recLabel(rec) : ''}`);
+}
+function renderModal() {
+  const L = $('#layer');
+  if (!M) { L.innerHTML = ''; return; }
+  const focusSel = document.activeElement && document.activeElement.dataset && (document.activeElement.dataset.live || document.activeElement.dataset.act);
+  let h = '';
+  if (M.kind === 'task') h = taskModal();
+  else if (M.kind === 'cat') {
+    const c = M.id ? catOf(M.id) : { name: '' }; M.color = M.color || c.color || freeColors()[0] || PALETTE[0];
+    h = `<form class="modal" data-form="cat"><div class="top"><h2>${M.id ? 'Modifier la catégorie' : 'Nouvelle catégorie'}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Nom<input class="inp" name="name" maxlength="40" value="${esc(M.name ?? c.name)}" required autocomplete="off" data-live="cname"></label>
+      <div class="f">Couleur<div class="sw">${PALETTE.map(x => { const taken = S.cats.some(o => o.id !== M.id && o.color.toLowerCase() === x.toLowerCase()); return `<button type="button" aria-label="${x}${taken ? ', déjà prise' : ''}" aria-pressed="${x === M.color}" style="background:${x}" ${taken ? 'disabled' : ''} data-act="mcol" data-c="${x}"></button>`; }).join('')}</div><span class="muted small">Les couleurs déjà prises sont grisées.</span></div>
+      <div class="row" style="gap:8px;justify-content:flex-end">${M.id && S.cats.length > 1 ? '<button type="button" class="btn" data-act="delcat">Supprimer</button>' : ''}<button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Enregistrer</button></div></form>`;
+  } else if (M.kind === 'ev') {
+    h = `<form class="modal" data-form="ev"><div class="top"><h2>${M.type === 'conge' ? 'Poser des congés' : 'Anniversaire, événement ou congé'}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Titre<input class="inp" name="title" maxlength="80" required autocomplete="off" placeholder="${M.type === 'conge' ? 'Vacances' : 'Anniv. Julie'}"></label>
+      <div class="f">Type${sel('evtype', M.type, [{ v: 'anniv', label: 'Anniversaire (chaque année)', sw: EVC.anniv }, { v: 'fete', label: 'Fête ou événement (chaque année)', sw: EVC.fete }, { v: 'conge', label: 'Congé', sw: EVC.conge }, { v: 'periode', label: 'Période (séminaire, déplacement…)', sw: EVC.periode }], v => { M.type = v; renderModal(); })}</div>
+      <div class="row" style="gap:10px"><div class="f" style="flex:1 1 200px">${M.type === 'anniv' || M.type === 'fete' ? 'Date' : 'Début'}${datef('evd', M.date, v => { M.date = v; if (M.end < v) M.end = v; renderModal(); })}</div>${M.type === 'conge' || M.type === 'periode' ? `<div class="f" style="flex:1 1 200px">Fin${datef('eve', M.end, v => { M.end = v < M.date ? M.date : v; renderModal(); })}</div>` : ''}</div>
+      <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Ajouter</button></div></form>`;
+  } else if (M.kind === 'send') {
+    const t = findTask(M.id) || { title: 'Tâche', dur: 60 };
+    const live = API.ok && S.user;
+    h = `<form class="modal" data-form="send"><div class="top"><h2>Envoyer « ${esc(t.title)} »</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
+      <p class="muted small" style="margin:0">Seule cette tâche est envoyée : ton planning reste privé.</p>
+      <label class="f">E-mail de la personne<input class="inp" name="to" type="email" required maxlength="200" placeholder="prenom@exemple.fr" autocomplete="email"></label>
+      <div class="row" style="gap:10px"><div class="f" style="flex:1 1 200px">Jour${datef('sday', M.sday, v => { M.sday = v; renderModal(); })}</div><div class="f" style="flex:1 1 140px">Heure${sel('sat', M.sat, timeSelOpts(M.sday, t.dur, M.id), v => { M.sat = +v; renderModal(); })}</div></div>
+      <label class="f">Message<input class="inp" name="msg" maxlength="300" placeholder="Tu es dispo ?"></label>
+      <label class="chk small"><input type="checkbox" class="check" name="assign"> Lui confier la tâche (elle quitte mon planning une fois acceptée)</label>
+      <p class="muted small" style="margin:0">${live ? 'La personne reçoit un e-mail avec un lien pour accepter ou refuser, même sans compte Tempo.' : 'Ta messagerie s’ouvre avec un message prêt, et un fichier .ics est téléchargé à joindre : il ajoute le créneau à n’importe quel agenda.'}</p>
+      <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Envoyer</button></div></form>`;
+  } else if (M.kind === 'goal') {
+    h = `<form class="modal" data-form="goal"><div class="top"><h2>Nouvel objectif</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Objectif<input class="inp" name="title" required maxlength="100" placeholder="Lancer mon site"></label><div class="f">Échéance${datef('gdue', M.due, v => { M.due = v; renderModal(); })}</div>
+      <label class="f">Étapes, une par ligne : nom ; durée en minutes<textarea name="parts" rows="5" class="inp" maxlength="2000">${esc(M.parts)}</textarea></label>
+      <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Créer</button></div></form>`;
+  } else if (M.kind === 'habit') {
+    h = `<form class="modal" data-form="habit"><div class="top"><h2>Nouvelle habitude</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Nom<input class="inp" name="name" required maxlength="60" placeholder="Boire 1,5 L d’eau"></label><div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Ajouter</button></div></form>`;
+  } else if (M.kind === 'more') {
+    h = `<div class="modal"><div class="top"><h2>${tr('plus')}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>${['stats', 'objectifs', 'partage', 'reglages'].map(v => `<a href="#${v}" class="btn" style="justify-content:flex-start" data-act="close">${tr(v)}${v === 'partage' && S.inbox.length ? ` <span class="badge">${S.inbox.length}</span>` : ''}</a>`).join('')}<div class="lbl" style="margin-top:6px">Catégories</div><div class="chipline">${S.cats.map(c => `<button class="tag" style="padding:6px 10px;background:color-mix(in srgb, ${c.color} 20%, var(--surf))" data-act="editcat" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="tag" style="padding:6px 10px" data-act="newcat">+ Nouvelle</button></div></div>`;
+  } else if (M.kind === 'confirm') {
+    h = `<div class="modal" role="alertdialog" aria-label="${esc(M.title)}"><h2>${esc(M.title)}</h2><p class="ink2" style="margin:0">${esc(M.text)}</p><div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap">${M.buttons.map((b, i) => `<button type="button" class="btn ${b.pri ? 'pri' : ''}" data-act="confirm" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+  }
+  const scroll = L.querySelector('.modal')?.scrollTop || 0;
+  L.innerHTML = `<div class="ov" data-act="closeov">${h}</div>`;
+  const md = L.querySelector('.modal'); if (md) { md.scrollTop = scroll; if (!M.opened) { M.opened = true; (md.querySelector('input:not([type=checkbox]),textarea') || md.querySelector('button'))?.focus({ preventScroll: true }); } else if (focusSel) { const el = md.querySelector(`[data-live="${focusSel}"]`); if (el) { el.focus({ preventScroll: true }); const v = el.value; if (el.setSelectionRange && el.type === 'text') el.setSelectionRange(v.length, v.length); } } }
+}
+function closeModal() { M = null; closePop(); renderModal(); }
+function confirmBox(title, text, buttons) { M = { kind: 'confirm', title, text, buttons, opened: false }; renderModal(); }
+
+// ---------------------------------------------------------------- accueil, compte
+let AUTH = { step: 'start' };
+function renderAuth() {
+  const A = $('#authL');
+  if (S.onboarded && AUTH.step !== 'mail') { A.innerHTML = ''; return; }
+  let body = '';
+  if (AUTH.step === 'start') body = `${API.ok ? `${API.google ? `<a class="gbtn" href="/api/auth/google" style="text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h6a5.1 5.1 0 0 1-2.2 3.4v2.8h3.6c2.1-2 3.2-4.8 3.2-8.2z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10l3.7-2.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4z"/></svg>Continuer avec Google</a>
+    <div class="muted small" style="text-align:center">ou</div>` : ''}
+    <form data-form="authmail" class="col" style="gap:10px"><label class="f">E-mail<input class="inp" name="email" type="email" required maxlength="200" placeholder="prenom@exemple.fr" autocomplete="email"></label><button class="btn pri">Recevoir un lien de connexion</button></form>
+    <button class="muted small" data-act="skipauth" style="padding:8px">Essayer sans compte</button>` : `<button class="btn pri" data-act="skipauth" style="min-height:48px">Commencer</button><p class="muted small" style="margin:0">Tes données restent sur cet appareil. Tu pourras créer un compte plus tard pour les synchroniser.</p>`}`;
+  else if (AUTH.step === 'mail') body = `<div class="card">Un lien de connexion a été envoyé à <b>${esc(AUTH.email)}</b>. Ouvre-le sur cet appareil pour continuer. Pas de mot de passe à retenir. Le lien expire dans 15 minutes.</div><button class="muted small" data-act="authback">Changer d’adresse</button>`;
+  else body = `<form data-form="onboard" class="col" style="gap:12px"><label class="f">Prénom<input class="inp" name="name" maxlength="40" required value="${esc(S.user ? S.user.name : '')}" autocomplete="given-name"></label>
+    <div class="f">Ville, pour les vacances scolaires${sel('ozone', AUTH.zone || 'A', ZONES, v => { AUTH.zone = v; renderAuth(); })}</div>
+    <label class="chk small"><input type="checkbox" class="check" name="sample" ${S.tasks.length ? '' : 'checked'}> Remplir avec un exemple pour découvrir Tempo</label>
+    <button class="btn pri">Commencer</button></form>`;
+  A.innerHTML = `<div class="auth"><div class="authc"><div class="logo" style="font-size:30px">tempo<b>.</b></div><h1 style="font-size:24px">${AUTH.step === 'onboard' ? 'Faisons connaissance' : 'Ton temps, enfin bien rangé'}</h1><p class="ink2" style="margin:0">${AUTH.step === 'onboard' ? 'Deux réponses pour régler tes vacances et ton planning.' : 'Tempo apprend combien de temps prennent vraiment tes tâches et les place au meilleur moment de ta journée.'}</p>${body}</div></div>`;
+}
+
+function copyLink(link) { const ok = () => toast('E-mail non envoyé : le lien est copié, colle-le dans un message'); if (navigator.clipboard) navigator.clipboard.writeText(link).then(ok, () => toast('Lien à transmettre : ' + link)); else toast('Lien à transmettre : ' + link); }
+// ---------------------------------------------------------------- serveur (Cloudflare Pages Functions + D1), optionnel
+const API = { ok: false };
+async function api(path, opts = {}) {
+  const r = await fetch('/api' + path, { credentials: 'same-origin', ...opts, headers: { 'Content-Type': 'application/json', 'X-Tempo': '1', ...(opts.headers || {}) } });
+  const ct = r.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) throw Object.assign(new Error('Serveur absent'), { status: 0 });
+  const data = await r.json();
+  if (!r.ok) throw Object.assign(new Error(data.error || 'Erreur serveur'), { status: r.status, data });
+  return data;
+}
+async function detectApi() {
+  try { const me = await api('/me'); API.ok = true; API.google = !!me.google; if (me.user) { S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email }; await pullState(); fetchInbox(); } else S.user = null; }
+  catch (e) { API.ok = e.status > 0 && e.status !== 503; }
+}
+const syncable = () => { const o = { ...S }; delete o.run; delete o.sel; delete o.user; return o; };
+async function pushState() {
+  if (!API.ok || !S.user) return;
+  try { await api('/state', { method: 'PUT', body: JSON.stringify({ data: syncable(), updatedAt: S.updatedAt, base: S.serverAt || 0 }) }).then(r => { S.serverAt = r.updatedAt; save(true); }); }
+  catch (e) { if (e.status === 409 && e.data && e.data.data) { applyServer(e.data); toast('Ton planning a été modifié sur un autre appareil : version la plus récente chargée.'); } }
+}
+function applyServer(r) { const keep = { run: S.run, sel: S.sel, user: S.user }; S = Object.assign(blank(), r.data, keep, { serverAt: r.updatedAt }); save(true); render(); }
+async function pullState() {
+  try { const r = await api('/state'); if (r.data && r.updatedAt > (S.serverAt || 0) && (!S.updatedAt || r.data.updatedAt >= S.updatedAt || !S.tasks.length)) applyServer(r); else pushState(); } catch (e) { }
+}
+async function fetchInbox() { try { const r = await api('/inbox'); let n = 0; (r.items || []).forEach(x => { if (!S.inbox.some(i => i.id === x.id)) { S.inbox.push(x); n++; } }); if (n) { save(true); render(); } } catch (e) { } }
+
+// ---------------------------------------------------------------- rappels
+function fireNotif(title, body, tag) {
+  toast(title + (body ? ' · ' + body : ''));
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = { body, tag, icon: '/assets/icons/icon-192.png', badge: '/assets/icons/icon-192.png' };
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, opts)).catch(() => { });
+  else try { new Notification(title, opts); } catch (e) { }
+}
+function checkReminders() {
+  const now = new Date(), nm = nowMin(), T = TODAY(), Tm = key(addDays(now, 1));
+  let changed = false;
+  for (const k of [T, Tm]) for (const t of dayTasks(k)) for (const r of (t.reminders || [])) {
+    if (t.status === 'faite') continue;
+    const fire = (k === T ? 0 : 1440) + t.start - (t.trajet || 0) - r, id = t.id + '|' + k + '|' + r;
+    if (nm >= fire && nm < fire + 3 && !S.notified[id]) { S.notified[id] = T; changed = true; fireNotif(t.title, `${r >= 1440 ? 'demain' : r >= 60 ? 'dans ' + r / 60 + ' h' : 'dans ' + r + ' min'} · ${hm(t.start)}${t.trajet ? ' · pars à ' + hm(t.start - t.trajet) : ''}`, id); }
+  }
+  if (nm >= 540 && !S.notified['bday|' + T]) { S.notified['bday|' + T] = T; changed = true; const k = key(addDays(now, S.notif.birthdays || 0)); S.events.filter(e => e.type === 'anniv' && e.date.slice(5) === k.slice(5)).forEach(e => fireNotif(e.title, S.notif.birthdays ? `dans ${S.notif.birthdays} jour(s)` : 'aujourd’hui', 'bday' + e.id)); }
+  if (changed) { const lim = key(addDays(now, -3)); for (const x in S.notified) if (S.notified[x] < lim) delete S.notified[x]; save(true); }
+}
+
+// ---------------------------------------------------------------- fichiers .ics et .json
+const icsText = s => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const icsFold = l => { const out = []; while (l.length > 73) { out.push(l.slice(0, 73)); l = ' ' + l.slice(73); } out.push(l); return out.join('\r\n'); };
+const icsDT = (k, m) => k.replace(/-/g, '') + 'T' + pad(Math.floor(m / 60) % 24) + pad(m % 60) + '00';
+const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+function buildIcs(scope, cats, name) {
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tempo//Planning//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + icsText(name || 'Tempo')], stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const tasks = S.tasks.filter(t => scope !== 'cats' || cats.includes(t.cat));
+  for (const t of tasks) {
+    const end = t.start + t.dur, dEnd = end >= 1440 ? key(addDays(parseKey(t.date), 1)) : t.date;
+    L.push('BEGIN:VEVENT', 'UID:' + t.id + '@tempo', 'DTSTAMP:' + stamp, 'DTSTART:' + icsDT(t.date, t.start), 'DTEND:' + icsDT(dEnd, end % 1440), 'SUMMARY:' + icsText(scope === 'busy' ? 'Occupé' : t.title));
+    if (scope !== 'busy' && t.lieu) L.push('LOCATION:' + icsText(t.lieu));
+    if (scope === 'busy') L.push('TRANSP:OPAQUE', 'CLASS:PRIVATE');
+    if (t.rec) { const r = t.rec; L.push('RRULE:FREQ=' + ({ daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY' }[r.freq]) + (r.every > 1 ? ';INTERVAL=' + r.every : '') + (r.freq === 'weekly' && r.days.length ? ';BYDAY=' + r.days.map(d => BYDAY[d]).join(',') : '') + (r.until ? ';UNTIL=' + r.until.replace(/-/g, '') + 'T235959' : '')); (t.skip || []).forEach(k => L.push('EXDATE:' + icsDT(k, t.start))); }
+    if (scope !== 'busy') (t.reminders || []).forEach(m => L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText(t.title), 'TRIGGER:-PT' + m + 'M', 'END:VALARM'));
+    L.push('END:VEVENT');
+  }
+  L.push('END:VCALENDAR');
+  return L.map(icsFold).join('\r\n');
+}
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+function importIcs(text) {
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/); let ev = null, n = 0;
+  let cat = S.cats.find(c => c.name === 'Agenda importé'); if (!cat) { cat = { id: uid(), name: 'Agenda importé', color: freeColors()[0] || '#94A3B8', show: true }; S.cats.push(cat); }
+  const limit = key(addDays(new Date(), -30));
+  const parseDT = v => { const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/); if (!m) return null; let d = m[6] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 9), +(m[5] || 0)); return { k: key(d), m: d.getHours() * 60 + d.getMinutes(), allDay: !m[4] }; };
+  for (const l of lines) {
+    if (l === 'BEGIN:VEVENT') ev = {}; else if (l === 'END:VEVENT' && ev) {
+      if (ev.s && ev.t && ev.s.k >= limit && n < 2000) {
+        if (ev.s.allDay) { S.events.push({ id: uid(), title: ev.t.slice(0, 80), type: 'periode', date: ev.s.k, end: ev.e && ev.e.allDay ? key(addDays(parseKey(ev.e.k), -1)) : ev.s.k }); }
+        else { const d = ev.e ? Math.max(5, (diffDays(ev.s.k, ev.e.k) * 1440 + ev.e.m) - ev.s.m) : 60; S.tasks.push(mk({ title: ev.t.slice(0, 120), cat: cat.id, date: ev.s.k, start: ev.s.m, dur: Math.min(d, 720), est: Math.min(d, 720), movable: false, lieu: (ev.l || '').slice(0, 120), seq: '0/0', reminders: [] })); }
+        n++;
+      }
+      ev = null;
+    } else if (ev) { const i = l.indexOf(':'); if (i < 0) continue; const k = l.slice(0, i).split(';')[0], v = l.slice(i + 1); if (k === 'DTSTART') ev.s = parseDT(v); else if (k === 'DTEND') ev.e = parseDT(v); else if (k === 'SUMMARY') ev.t = v.replace(/\\n/g, ' ').replace(/\\(.)/g, '$1'); else if (k === 'LOCATION') ev.l = v.replace(/\\(.)/g, '$1'); }
+  }
+  save(); render(); toast(n ? `${n} événement(s) importé(s) en rendez-vous fixes` : 'Aucun événement récent trouvé dans ce fichier');
+}
+function importJson(text) {
+  let d; try { d = JSON.parse(text); } catch (e) { toast('Fichier illisible'); return; }
+  if (!d || typeof d !== 'object' || !Array.isArray(d.tasks) || !Array.isArray(d.cats)) { toast('Ce fichier n’est pas une sauvegarde Tempo'); return; }
+  confirmBox('Restaurer cette sauvegarde ?', `Elle contient ${d.tasks.length} tâche(s). Tes données actuelles sur cet appareil seront remplacées.`, [{ label: 'Annuler' }, { label: 'Restaurer', pri: true, fn: () => { const keep = { user: S.user }; S = Object.assign(blank(), d, keep, { onboarded: true }); save(); render(); toast('Sauvegarde restaurée'); } }]);
+}
+
+// ---------------------------------------------------------------- saisie rapide (sans IA : simple analyse du texte)
+function parseQuick(q) {
+  const o = { title: q, d: null, day: null, at: null }; let s = ' ' + q + ' ';
+  const mm = s.match(/\s(\d+)\s*(min|minutes|mn)(?=\s)/i);
+  if (mm) { o.d = +mm[1]; s = s.replace(mm[0], ' '); }
+  const toks = [...s.matchAll(/\s(\d{1,2})\s*h\s*(\d{2})?(?=\s)/gi)], val = m => +m[1] * 60 + (+m[2] || 0);
+  if (toks.length >= 2) { o.at = val(toks[0]); if (o.d == null) o.d = val(toks[1]); }
+  else if (toks.length === 1) { if (o.d == null && +toks[0][1] <= 4) o.d = val(toks[0]); else o.at = val(toks[0]); }
+  toks.forEach(m => s = s.replace(m[0], ' '));
+  const t = new Date(); let dd = null;
+  if (/\bdemain\b/i.test(s)) { dd = addDays(t, 1); s = s.replace(/\bdemain\b/i, ' '); }
+  else if (/aujourd/i.test(s)) { dd = t; s = s.replace(/aujourd['’]?hui/i, ' '); }
+  else JOURSL.forEach((j, i) => { const r = new RegExp('\\b' + j + '\\b', 'i'); if (r.test(s)) { dd = addDays(t, (i - t.getDay() + 7) % 7 || 7); s = s.replace(r, ' '); } });
+  if (dd) o.day = key(dd); else if (o.at != null) o.day = TODAY();
+  if (o.at != null) o.at = clamp(Math.round(o.at / 15) * 15, WAKE(), BED() - 15);
+  if (o.d != null) o.d = clamp(Math.round(o.d / 5) * 5, 5, 720);
+  o.title = cap(s.replace(/\s+/g, ' ').trim() || q);
+  return o;
+}
+
+// ---------------------------------------------------------------- exemple de planning
+function loadSample() {
+  const t = new Date(), T = key(t), k = o => key(addDays(t, o)), n = nowMin();
+  const C = { pro: 'pro', perso: 'perso', sport: 'sport' };
+  if (!S.cats.some(c => c.id === 'ang')) S.cats.push({ id: 'ang', name: 'Anglais', color: '#A78BFA', show: true });
+  const st = l => l.map(([x, m]) => ({ id: uid(), t: x, d: m, done: false, real: 0 }));
+  const add = o => { const x = mk(o); S.tasks.push(x); return x; };
+  // 8 semaines d'historique pour les statistiques
+  const pattern = [['Rédiger le rapport client', C.pro, 510, 120, 1.12], ['Point équipe', C.pro, 660, 30, 1], ['Trier les mails', C.perso, 1140, 30, 1.3], ['Course à pied', C.sport, 960, 45, 1.05], ['Préparer la présentation', C.pro, 840, 90, 1.18], ['Cours d’anglais', 'ang', 1020, 60, 0.95], ['Courses', C.perso, 1080, 30, 1.25]];
+  for (let w = 56; w >= 1; w--) { const d = addDays(t, -w), wd = d.getDay(); if (wd === 0) continue; pattern.forEach(([title, cat, start, est, f], i) => { if ((w + i) % 3 === 0 || (wd === 6 && cat === C.pro)) return; const real = Math.round(est * f * (0.85 + ((w * 7 + i * 3) % 10) / 30)); add({ title, cat, date: key(d), start, dur: est, est, real, status: 'faite', doneAt: d.getTime(), movable: title !== 'Point équipe' }); (S.history[family(title)] = S.history[family(title)] || []).push(real); }); }
+  Object.keys(S.history).forEach(f => S.history[f] = S.history[f].slice(-12));
+  add({ title: 'Rédiger le rapport client', cat: C.pro, date: T, start: 510, dur: 135, est: 120, energy: 'haute', importance: 3, subs: st([['Relire les notes de réunion', 15], ['Structurer le plan', 20], ['Rédiger la synthèse', 45], ['Mettre en forme', 20], ['Relecture finale', 15]]), reminders: [15] });
+  add({ title: 'Point équipe', cat: C.pro, date: T, start: 660, dur: 30, est: 30, movable: false, rec: { freq: 'weekly', every: 1, days: [1, 2, 3, 4, 5], until: null }, type: 'recurrente', reminders: [15] });
+  add({ title: 'Préparer la présentation', cat: C.pro, date: T, start: 840, dur: 90, est: 90, subs: st([['Rassembler les chiffres', 20], ['Construire les slides', 45], ['Répéter à voix haute', 15]]), reminders: [60, 15] });
+  add({ title: 'Course à pied', cat: C.sport, date: T, start: 960, dur: 45, est: 45, energy: 'basse', lieu: 'Parc de la Tête d’Or', trajet: 15, rec: { freq: 'weekly', every: 1, days: [2, 4, 6], until: null }, type: 'recurrente' });
+  add({ title: 'Courses', cat: C.perso, date: T, start: 1080, dur: 30, est: 30, energy: 'basse', importance: 1, lieu: 'Supermarché', trajet: 10 });
+  add({ title: 'Appeler le plombier', cat: C.perso, date: k(-1), start: 1020, dur: 15, est: 15, energy: 'basse' });
+  add({ title: 'Préparer le devis client', cat: C.pro, date: k(1), start: 570, dur: 45, est: 45, importance: 3 });
+  add({ title: 'Cours d’anglais', cat: 'ang', date: T, start: 1020, dur: 60, est: 60, movable: false, rec: { freq: 'weekly', every: 1, days: [3], until: key(addDays(t, 120)) }, type: 'recurrente' });
+  add({ title: 'Cinéma', cat: C.perso, date: k(2), start: 1245, dur: 120, est: 120, movable: false });
+  S.tasks.filter(x => x.date === T && !x.rec && x.start + x.dur < n && x.status !== 'faite').forEach(x => { x.status = 'faite'; x.real = x.dur; x.doneAt = Date.now(); x.subs.forEach(s => s.done = true); });
+  const y = t.getFullYear();
+  S.events.push({ id: uid(), title: 'Anniv. Maman', date: '1962-' + key(addDays(t, 9)).slice(5), type: 'anniv', yearly: true }, { id: uid(), title: 'Anniv. Léa', date: '2000-' + key(addDays(t, 24)).slice(5), type: 'anniv', yearly: true },
+    { id: uid(), title: 'Réveillon', date: '2000-12-24', type: 'fete', yearly: true }, { id: uid(), title: 'Saint-Sylvestre', date: '2000-12-31', type: 'fete', yearly: true }, { id: uid(), title: 'Saint-Valentin', date: '2000-02-14', type: 'fete', yearly: true },
+    { id: uid(), title: 'Séminaire équipe', date: k(3), end: k(5), type: 'periode' }, { id: uid(), title: 'Congés d’été', date: (y + 1) + '-07-26', end: (y + 1) + '-08-06', type: 'conge' });
+  const hab = (name, p) => { const days = {}; for (let i = 1; i <= 20; i++) if (p(i)) days[k(-i)] = true; return { id: uid(), name, days }; };
+  S.habits.push(hab('Lecture 20 min', i => i % 5 !== 0), hab('Sport', i => i % 2 === 1 || i < 4), hab('Méditation', i => i < 6));
+  S.goals.push({ id: uid(), title: 'Préparer le salon pro', due: k(30), parts: [['Réserver le stand', 30], ['Concevoir le kakémono', 90], ['Imprimer les flyers', 30], ['Préparer la démo', 120]].map(([t, d]) => ({ id: uid(), t, d, taskId: null })) });
+}
+
+// ---------------------------------------------------------------- liens reçus (invitation, planning partagé)
+async function handleLinkHash() {
+  const h = location.hash.slice(1);
+  let m = h.match(/^invitation=([A-Za-z0-9_-]{16,80})$/);
+  if (m) {
+    try { const inv = await api('/invites/' + m[1]); const x = inv.invite;
+      confirmBox(`${x.from} t’envoie une tâche`, `« ${x.title} » ${dayLabel(x.date).toLowerCase()} à ${hm(x.start)} (${dur(x.dur)})${x.msg ? '. Message : « ' + x.msg + ' »' : ''}`, [
+        { label: 'Refuser', fn: async () => { await api('/invites/' + m[1] + '/decline', { method: 'POST', body: '{}' }).catch(() => { }); toast('Refusé, la personne est prévenue'); } },
+        { label: 'Ajouter à mon agenda (.ics)', fn: () => { location.href = '/api/invites/' + m[1] + '/ics'; } },
+        { label: 'Ajouter à Tempo', pri: true, fn: async () => { S.tasks.push(mk({ title: x.title.slice(0, 120), cat: S.cats[0]?.id, date: x.date, start: x.start, dur: x.dur, est: x.dur, movable: false, lieu: x.lieu || '' })); save(); render(); await api('/invites/' + m[1] + '/accept', { method: 'POST', body: '{}' }).catch(() => { }); toast('Ajoutée à ton planning, la personne est prévenue'); } }]);
+    } catch (e) { toast(e.status === 404 ? 'Cette invitation n’existe plus' : 'Invitation indisponible pour le moment'); }
+    history.replaceState(null, '', '#dashboard'); return true;
+  }
+  m = h.match(/^partage=([A-Za-z0-9_-]{16,80})$/);
+  if (m) { try { SHARED = (await api('/shared/' + m[1])); SHARED.token = m[1]; } catch (e) { SHARED = { error: e.status === 404 ? 'Ce partage a été arrêté ou n’existe pas.' : 'Partage indisponible pour le moment.' }; } render(); return true; }
+  if (h === 'connecte') { history.replaceState(null, '', '#dashboard'); await detectApi(); if (S.user && !S.onboarded) { AUTH = { step: 'onboard' }; } render(); return true; }
+  return false;
+}
+let SHARED = null;
+function vShared() {
+  if (SHARED.error) return `<section class="card empty">${esc(SHARED.error)}</section>`;
+  const days = {}; (SHARED.items || []).forEach(i => (days[i.date] = days[i.date] || []).push(i));
+  const ks = Object.keys(days).sort().filter(k => k >= TODAY()).slice(0, 21);
+  return `<div class="top"><h1>Planning de ${esc(SHARED.owner)}</h1><span class="tag">${esc((SCOPES.find(x => x.v === SHARED.scope) || {}).label || '')}</span><button class="btn sm ml" data-act="leaveshared">Revenir à mon planning</button></div>
+  ${ks.map(k => `<section class="card col" style="gap:6px"><b>${dayLabel(k)}</b>${days[k].sort((a, b) => a.start - b.start).map(i => `<div class="top" style="gap:10px;flex-wrap:nowrap"><span class="dot" style="background:${i.color || 'var(--mute)'}"></span><span class="muted small" style="width:96px;flex:none">${hm(i.start)} → ${hm(i.start + i.dur)}</span><span>${esc(i.title || 'Occupé')}</span></div>`).join('')}</section>`).join('') || '<section class="card empty">Rien de prévu dans les trois prochaines semaines.</section>'}`;
+}
+
+// ---------------------------------------------------------------- rendu
+const VIEWS = { dashboard: vDashboard, journee: vJournee, semaine: vSemaine, mois: vMois, annee: vAnnee, stats: vStats, objectifs: vObjectifs, partage: vPartage, reglages: vReglages };
+const ICONS = { dashboard: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', journee: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', semaine: 'M4 5h16v15H4zM4 10h16M9 5v15M15 5v15', mois: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', annee: 'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z', stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2', plus: 'M5 12h.01M12 12h.01M19 12h.01' };
+const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`;
+function view() { const h = location.hash.slice(1); return VIEWS[h] ? h : 'dashboard'; }
+let lastView = null;
+function render() {
+  const v = view();
+  for (const k in SEL) delete SEL[k];
+  $('#nav').innerHTML = ['dashboard', 'journee', 'semaine', 'mois', 'annee'].map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${icon(x)}${tr(x)}</a>`).join('') + '<hr>' + ['stats', 'objectifs', 'partage', 'reglages'].map(x => `<a href="#${x}" class="sub ${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${tr(x)}${x === 'partage' && S.inbox.length ? `<span class="badge">${S.inbox.length}</span>` : ''}</a>`).join('');
+  $('#tabbar').innerHTML = [['dashboard', 'accueil'], ['journee', 'journee'], ['semaine', 'semaine'], ['mois', 'mois'], ['annee', 'annee']].map(([x, l]) => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${icon(x)}${tr(l)}</a>`).join('') + `<a href="#" data-act="more" class="${['stats', 'objectifs', 'partage', 'reglages'].includes(v) ? 'on' : ''}">${icon('plus')}${tr('plus')}</a>`;
+  $('#cats').innerHTML = S.cats.map(c => `<button style="display:flex;align-items:center;gap:8px;text-align:left" data-act="editcat" data-id="${c.id}" title="Modifier ${esc(c.name)}"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</button>`).join('') + '<button class="muted small" style="text-align:left" data-act="newcat">+ Nouvelle catégorie</button>';
+  $('#meBox').innerHTML = S.user ? `<span class="av">${esc((S.user.name || '?')[0].toUpperCase())}</span><span style="flex:1;overflow:hidden"><b style="display:block">${esc(S.user.name)}</b><span class="muted small" style="overflow:hidden;text-overflow:ellipsis;display:block">${esc(S.user.email)}</span></span>` : `<span class="av">?</span><span class="small">${API.ok ? 'Sans compte · <b class="link">Créer un compte</b>' : 'Mode local · <b class="link">Réglages</b>'}</span>`;
+  $('#avM').textContent = S.user ? (S.user.name || '?')[0].toUpperCase() : '?';
+  $('#lblTheme').textContent = tr('theme');
+  $('#main').innerHTML = SHARED ? vShared() : VIEWS[v]();
+  applyTheme(); renderAuth();
+  if (M) renderModal();
+  if (lastView !== v) { lastView = v; document.title = (v === 'dashboard' ? '' : tr(v) + ' · ') + 'Tempo'; }
+}
+addEventListener('hashchange', async () => { if (await handleLinkHash()) return; SHARED = null; closePop(); render(); scrollTo(0, 0); $('#main').focus({ preventScroll: true }); });
+
+// ---------------------------------------------------------------- actions
+const THEMEOPTS = () => Object.entries(THEMES).map(([v, t]) => ({ v, label: t.n, dot: t.sw }));
+function deleteTask(id) {
+  const t = findTask(id); if (!t) return;
+  const masterId = t.master || t.parent;
+  const done = () => { if (S.run && S.run.id === id) S.run = null; S.sel = null; save(); render(); };
+  if (masterId || t.rec) {
+    confirmBox('Supprimer une tâche récurrente', `« ${t.title} » se répète. Que veux-tu supprimer ?`, [{ label: 'Annuler' },
+      { label: 'Cette fois seulement', fn: () => { const m = S.tasks.find(x => x.id === (masterId || t.id)); if (t.occ) m.skip = [...(m.skip || []), t.date]; else if (t.parent) S.tasks = S.tasks.filter(x => x.id !== t.id); else m.rec.until = key(addDays(parseKey(t.date), -1)); done(); } },
+      { label: 'Toute la série', pri: true, fn: () => { const mid = masterId || t.id; S.tasks = S.tasks.filter(x => x.id !== mid && x.parent !== mid); done(); } }]);
+  } else { S.tasks = S.tasks.filter(x => x.id !== id); done(); toast('Tâche supprimée'); }
+}
+function postpone(id) {
+  const t = findTask(id); if (!t) return;
+  const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5), ss = suggest(rest, t.energy, t.id, 7, t.importance), s = ss.find(x => x.k > t.date) || ss[0];
+  if (!s) { toast('Aucun créneau libre sur 7 jours'); return; }
+  const m = mut(id); m.date = s.k; m.start = s.s; m.dur = rest; m.status = 'prevue'; m.subs = m.subs.filter(x => !x.done);
+  save(); render(); toast(`Reportée ${dayLabel(s.k).toLowerCase()} à ${hm(s.s)}`);
+}
+document.addEventListener('click', e => {
+  if (popClick(e)) return;
+  const sb = e.target.closest('[data-sel]'); if (sb) { e.preventDefault(); if (POP && POP.anchor === sb) closePop(); else openSelect(sb); return; }
+  const db = e.target.closest('[data-date]'); if (db) { e.preventDefault(); if (POP && POP.anchor === db) closePop(); else openDate(db); return; }
+  const tl = e.target.closest('[data-tl]');
+  if (tl && e.target === tl) {
+    const r = tl.getBoundingClientRect(), z = S.a11y.size / 100, scale = +(tl.dataset.scale || DAYH), m = Math.round((WAKE() + (e.clientY - r.top) / (scale * z) * 60) / 15) * 15;
+    openTask({ day: tl.dataset.tl, at: clamp(m, WAKE(), BED() - 30) }); return;
+  }
+  const cell = e.target.closest('[data-cell]'), el = e.target.closest('[data-act]');
+  if (!el && cell) { openTask({ day: cell.dataset.cell }); return; }
+  if (!el || el.tagName === 'INPUT') return;
+  const a = el.dataset.act, id = el.dataset.id;
+  if (a === 'closeov') { if (e.target === el) closeModal(); return; }
+  switch (a) {
+    case 'theme': { if (POP && POP.anchor === el) { closePop(); return; } const fake = el; fake.dataset.sel = 'themeX'; SEL.themeX = { value: S.theme, options: THEMEOPTS(), onChange: v => { S.theme = v; save(true); render(); } }; openSelect(fake); delete fake.dataset.sel; return; }
+    case 'accent': S.accent = +el.dataset.i; save(true); render(); return;
+    case 'sel': S.sel = id; break;
+    case 'open': { const t = findTask(id); S.sel = id; if (t) S.day = t.date; save(true); location.hash = 'journee'; return; }
+    case 'goday': S.day = el.dataset.k; S.sel = null; save(true); location.hash = 'journee'; return;
+    case 'addday': openTask({ day: el.dataset.k }); return;
+    case 'gomonth': S.month = [+el.dataset.y, +el.dataset.m]; save(true); location.hash = 'mois'; return;
+    case 'start': startTask(id); return;
+    case 'pause': pauseTask(); return;
+    case 'finish': finishTask(id); return;
+    case 'dur': { const t = mut(id); t.dur = clamp(t.dur + +el.dataset.d, 5, 720); break; }
+    case 'usep': { const t = mut(id); t.dur = +el.dataset.v; toast('Durée mise à jour : ' + dur(t.dur)); break; }
+    case 'day': S.day = key(addDays(parseKey(S.day), +el.dataset.d)); S.sel = null; break;
+    case 'today': S.day = TODAY(); break;
+    case 'week': S.weekOff += +el.dataset.d; break;
+    case 'thisweek': S.weekOff = 0; break;
+    case 'month': { const t = new Date(), m = S.month || [t.getFullYear(), t.getMonth()], d = new Date(m[0], m[1] + +el.dataset.d, 1); S.month = [d.getFullYear(), d.getMonth()]; break; }
+    case 'year': S.year = curYear() + +el.dataset.d; break;
+    case 'add': openTask(el.dataset.day ? { day: el.dataset.day } : {}); if (!el.dataset.day) { M.mode = 'sugg'; renderModal(); } return;
+    case 'edit': openTask({ id }); return;
+    case 'postpone': postpone(id); return;
+    case 'del': deleteTask(id); return;
+    case 'reportall': { let n = 0; pending().forEach(t => { const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5), s = suggest(rest, t.energy, t.id, 7, t.importance)[0]; if (s) { t.date = s.k; t.start = s.s; t.dur = rest; t.status = 'prevue'; t.subs = t.subs.filter(x => !x.done); n++; } }); toast(n + ' tâche(s) replacée(s) dans ton planning'); break; }
+    case 'dismiss': S.dismissed.push(...pending().map(t => t.id)); break;
+    case 'lighten': { const c = dayTasks(TODAY()).filter(t => t.status === 'prevue' && t.movable && t.start > nowMin()).sort((a, b) => a.importance - b.importance || b.dur - a.dur)[0]; if (!c) { toast('Rien de déplaçable aujourd’hui'); return; } const s = suggest(c.dur, c.energy, c.id, 7, c.importance).find(x => x.k > TODAY()); if (s) { const m = mut(c.id); m.date = s.k; m.start = s.s; toast(`« ${c.title} » déplacée ${dayLabel(s.k).toLowerCase()} à ${hm(s.s)}`); } break; }
+    case 'newcat': M = { kind: 'cat' }; renderModal(); return;
+    case 'editcat': M = { kind: 'cat', id }; renderModal(); return;
+    case 'mcol': M.color = el.dataset.c; renderModal(); return;
+    case 'delcat': { const cid = M.id, n = S.tasks.filter(t => t.cat === cid).length; confirmBox('Supprimer la catégorie ?', n ? `${n} tâche(s) passeront dans « ${S.cats.find(c => c.id !== cid).name} ».` : 'Elle ne contient aucune tâche.', [{ label: 'Annuler' }, { label: 'Supprimer', pri: true, fn: () => { const to = S.cats.find(c => c.id !== cid).id; S.tasks.forEach(t => { if (t.cat === cid) t.cat = to; }); S.cats = S.cats.filter(c => c.id !== cid); save(); render(); } }]); return; }
+    case 'addev': M = { kind: 'ev', type: el.dataset.type || 'anniv', date: TODAY(), end: TODAY() }; renderModal(); return;
+    case 'md': M.d = clamp(M.d + +el.dataset.d, 5, 720); M.userD = true; renderModal(); return;
+    case 'mimp': M.importance = +el.dataset.v; renderModal(); return;
+    case 'men': M.energy = el.dataset.v; M.pick = 0; renderModal(); return;
+    case 'mmov': M.movable = !M.movable; renderModal(); return;
+    case 'mrec': M.recurring = !M.recurring; if (M.recurring && M.mode === 'sugg') M.mode = 'manual'; renderModal(); return;
+    case 'mscope': M.scope = el.dataset.v; renderModal(); return;
+    case 'rday': { const d = +el.dataset.v, r = M.rec; r.days = r.days.includes(d) ? r.days.filter(x => x !== d) : [...r.days, d]; renderModal(); return; }
+    case 'runtil': M.rec.until = el.dataset.v === 'never' ? null : key(addDays(parseKey(M.mday), 90)); renderModal(); return;
+    case 'nccolor': M.newCat.color = el.dataset.c; renderModal(); return;
+    case 'cancelcat': M.newCat = null; renderModal(); return;
+    case 'mpick': M.pick = +el.dataset.i; renderModal(); return;
+    case 'mmode': M.mode = el.dataset.v; if (M.mode === 'manual' && M.slots && M.slots[M.pick]) { M.mday = M.slots[M.pick].k; M.mat = M.slots[M.pick].s; } renderModal(); return;
+    case 'close': closeModal(); return;
+    case 'confirm': { const b = M.buttons[+el.dataset.i]; closeModal(); if (b.fn) b.fn(); return; }
+    case 'more': e.preventDefault(); M = { kind: 'more' }; renderModal(); return;
+    case 'send': { const t = findTask(id); M = { kind: 'send', id, sday: t.date, sat: t.start }; renderModal(); return; }
+    case 'accept': { const x = S.inbox.find(i => i.id === id); if (!x) return; S.inbox = S.inbox.filter(i => i.id !== id); S.tasks.push(mk({ title: x.title, cat: S.cats[0]?.id, date: x.date, start: x.start, dur: x.dur, est: x.dur, movable: false, seq: '0/0', lieu: x.lieu || '' })); if (API.ok && x.token) api('/invites/' + x.token + '/accept', { method: 'POST', body: '{}' }).catch(() => { }); toast(`« ${x.title} » ajoutée ${dayLabel(x.date).toLowerCase()} à ${hm(x.start)}`); break; }
+    case 'decline': { const x = S.inbox.find(i => i.id === id); S.inbox = S.inbox.filter(i => i.id !== id); if (API.ok && x && x.token) api('/invites/' + x.token + '/decline', { method: 'POST', body: '{}' }).catch(() => { }); toast('Refusé'); break; }
+    case 'sharecat': shareDraft.cats = shareDraft.cats.includes(id) ? shareDraft.cats.filter(c => c !== id) : [...shareDraft.cats, id]; render(); return;
+    case 'shareics': { if (shareDraft.scope === 'cats' && !shareDraft.cats.length) { toast('Choisis au moins une catégorie'); return; } download('tempo-partage.ics', buildIcs(shareDraft.scope, shareDraft.cats, 'Planning partagé'), 'text/calendar'); toast('Fichier .ics téléchargé : envoie-le ou importe-le dans un agenda'); return; }
+    case 'unshare': { const s = S.shares.find(x => x.id === id); S.shares = S.shares.filter(x => x.id !== id); if (API.ok && s && s.serverId) api('/shares/' + s.serverId, { method: 'DELETE' }).catch(() => { }); toast('Partage arrêté'); break; }
+    case 'leaveshared': SHARED = null; history.replaceState(null, '', '#dashboard'); render(); return;
+    case 'newgoal': M = { kind: 'goal', due: key(addDays(new Date(), 21)), parts: 'Choisir le nom de domaine ; 30\nRédiger la page d’accueil ; 90\nMettre en ligne ; 45' }; renderModal(); return;
+    case 'delgoal': S.goals = S.goals.filter(g => g.id !== id); break;
+    case 'newhabit': M = { kind: 'habit' }; renderModal(); return;
+    case 'delhabit': S.habits = S.habits.filter(h => h.id !== id); break;
+    case 'spread': { const g = S.goals.find(x => x.id === id); let n = 0; g.parts.filter(p => !p.taskId || !findTask(p.taskId)).forEach(p => { const t = mk({ title: p.t, cat: S.cats[0]?.id, dur: p.d, est: p.d, energy: 'haute', importance: 3 }); S.tasks.push(t); const s = suggest(p.d, 'haute', t.id, clamp(diffDays(TODAY(), g.due) + 1, 1, 60), 3).filter(x => x.k <= g.due)[0]; if (s) { t.date = s.k; t.start = s.s; p.taskId = t.id; n++; } else S.tasks.pop(); }); toast(n ? n + ' étape(s) placée(s) avant l’échéance, sur tes meilleurs créneaux' : 'Pas assez de place avant l’échéance'); break; }
+    case 'range': S.statsRange = +el.dataset.v; break;
+    case 'cb': S.a11y.cb = !S.a11y.cb; break;
+    case 'notifperm': Notification.requestPermission().then(() => render()); return;
+    case 'ics': download('tempo.ics', buildIcs('all', [], 'Tempo'), 'text/calendar'); return;
+    case 'exportjson': download('tempo-sauvegarde-' + TODAY() + '.json', JSON.stringify(syncable(), null, 1), 'application/json'); return;
+    case 'sample': confirmBox('Charger l’exemple ?', 'Des tâches, événements et habitudes d’exemple s’ajoutent à ton planning. Tu pourras les supprimer.', [{ label: 'Annuler' }, { label: 'Charger', pri: true, fn: () => { loadSample(); save(); render(); toast('Exemple chargé'); } }]); return;
+    case 'wipe': confirmBox('Effacer toutes les données ?', 'Toutes tes tâches, catégories et réglages seront supprimés de cet appareil. Pense à télécharger une sauvegarde avant.', [{ label: 'Annuler' }, { label: 'Tout effacer', pri: true, fn: () => { localStorage.removeItem(STORE); S = blank(); AUTH = { step: 'start' }; render(); } }]); return;
+    case 'login': S.onboarded = false; AUTH = { step: 'start' }; renderAuth(); return;
+    case 'logout': api('/auth/logout', { method: 'POST', body: '{}' }).catch(() => { }).finally(() => { S.user = null; save(true); render(); toast('Déconnecté. Tes données restent sur cet appareil.'); }); return;
+    case 'authback': AUTH = { step: 'start' }; renderAuth(); return;
+    case 'skipauth': AUTH = { step: 'onboard' }; renderAuth(); return;
+    default: return;
+  }
+  save(); render();
+});
+document.addEventListener('change', e => {
+  const el = e.target, a = el.dataset.act;
+  if (a === 'sub') { const t = mut(el.dataset.id), s = t.subs[+el.dataset.i]; s.done = el.checked; if (s.done && S.run && S.run.id === t.id) s.real = Math.max(1, Math.round(elapsed() / 60000 - t.subs.filter((x, i) => x.done && i !== +el.dataset.i).reduce((q, x) => q + (x.real || 0), 0))); }
+  else if (a === 'habit') { const h = S.habits.find(x => x.id === el.dataset.id); if (el.checked) h.days[TODAY()] = true; else delete h.days[TODAY()]; if (el.checked) toast(`${h.name} : série de ${streak(h)} jour(s)`); }
+  else if (a === 'fcat') catOf(el.dataset.id).show = el.checked;
+  else if (a === 'filt') S.filters[el.dataset.f] = el.checked;
+  else if (a === 'importics' || a === 'importjson') { const f = el.files[0]; if (!f) return; if (f.size > 5e6) { toast('Fichier trop lourd (5 Mo maximum)'); return; } f.text().then(a === 'importics' ? importIcs : importJson); el.value = ''; return; }
+  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') M.lieu = el.value; else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); return; }
+  else return;
+  save(); render();
+});
+document.addEventListener('input', e => {
+  const l = e.target.dataset.live; if (!l || !M) return;
+  if (l === 'title') { M.title = e.target.value; clearTimeout(M.tm); M.tm = setTimeout(() => { if (!M) return; const p = proposed(M.title, M.d); if (p && !M.userD && p.v !== M.d) { M.d = p.v; renderModal(); } }, 500); }
+  else if (l === 'cname') M.name = e.target.value;
+  else if (l === 'ncname') M.newCat.name = e.target.value;
+  else if (l === 'lieu') M.lieu = e.target.value;
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, kind = f.dataset.form;
+  if (kind === 'quick') { const q = f.q.value.trim(); if (!q) { openTask(); M.mode = 'sugg'; renderModal(); return; } const o = parseQuick(q); openTask({ title: o.title, d: o.d || undefined, day: o.day, at: o.at }); if (!o.day) { M.mode = 'sugg'; renderModal(); } return; }
+  if (kind === 'addsub') { const t = mut(f.dataset.id), tt = f.t.value.trim().slice(0, 120); if (!tt) return; t.subs.push({ id: uid(), t: tt, d: clamp(+f.d.value || 15, 5, 600), done: false, real: 0 }); save(); render(); return; }
+  if (kind === 'task') { saveTaskModal(f.title.value.trim()); return; }
+  if (kind === 'cat') { const name = f.name.value.trim().slice(0, 40); if (!name) return; if (M.id) { const c = catOf(M.id); c.name = name; c.color = M.color; } else S.cats.push({ id: uid(), name, color: M.color, show: true }); closeModal(); save(); render(); return; }
+  if (kind === 'ev') { const long = M.type === 'conge' || M.type === 'periode'; S.events.push({ id: uid(), title: f.title.value.trim().slice(0, 80), type: M.type, date: M.date, end: long ? M.end : M.date, yearly: !long }); closeModal(); save(); render(); toast('Ajouté'); return; }
+  if (kind === 'send') {
+    const t = findTask(M.id), to = f.to.value.trim().slice(0, 200), msg = f.msg.value.trim().slice(0, 300), assign = f.assign.checked, payload = { title: t.title, date: M.sday, start: M.sat, dur: t.dur, lieu: t.lieu || '', msg };
+    if (API.ok && S.user) { try { const r = await api('/invites', { method: 'POST', body: JSON.stringify({ to, assign, task: payload }) }); S.sent.push({ ...payload, to, assign, status: 'pending', via: 'tempo' }); if (assign) mut(M.id).assigned = to; closeModal(); save(); render(); if (r.mailed === false) copyLink(r.link); else toast('Envoyé à ' + to + ' · tu seras prévenu(e) de sa réponse'); } catch (err) { toast(err.message || 'Envoi impossible pour le moment'); } return; }
+    const one = mk({ ...t, id: uid(), date: M.sday, start: M.sat, rec: null, reminders: [] }), d = parseKey(M.sday);
+    const prevTasks = S.tasks; S.tasks = [one]; const ics = buildIcs('all', [], t.title); S.tasks = prevTasks;
+    download('tempo-' + family(t.title).replace(/[^a-z0-9]+/g, '-').slice(0, 30) + '.ics', ics, 'text/calendar');
+    const body = `Bonjour,\n\nJe te propose : ${t.title}\nQuand : ${JOURSL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]} à ${hm(M.sat)} (${dur(t.dur)})${t.lieu ? '\nOù : ' + t.lieu : ''}${msg ? '\n\n' + msg : ''}\n\nLe fichier .ics joint ajoute le créneau à ton agenda.\n`;
+    location.href = 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent('Proposition : ' + t.title) + '&body=' + encodeURIComponent(body);
+    S.sent.push({ ...payload, to, assign, status: 'pending', via: 'mail' }); closeModal(); save(); render(); toast('Message prêt dans ta messagerie : joins le fichier .ics téléchargé'); return;
+  }
+  if (kind === 'share') {
+    const email = f.email.value.trim().slice(0, 200);
+    if (shareDraft.scope === 'cats' && !shareDraft.cats.length) { toast('Choisis au moins une catégorie'); return; }
+    try { const r = await api('/shares', { method: 'POST', body: JSON.stringify({ email, scope: shareDraft.scope, cats: shareDraft.cats }) }); S.shares.push({ id: uid(), serverId: r.id, email, scope: shareDraft.scope, cats: shareDraft.cats.slice() }); save(); render(); if (r.mailed === false) copyLink(r.link); else toast('Invitation envoyée à ' + email); } catch (err) { toast(err.message || 'Partage impossible pour le moment'); } return;
+  }
+  if (kind === 'goal') { const parts = f.parts.value.split('\n').map(l => l.split(';')).filter(p => p[0].trim()).slice(0, 30).map(([t, d]) => ({ id: uid(), t: t.trim().slice(0, 100), d: clamp(+d || 30, 5, 600), taskId: null })); S.goals.push({ id: uid(), title: f.title.value.trim().slice(0, 100), due: M.due, parts }); closeModal(); save(); render(); return; }
+  if (kind === 'habit') { S.habits.push({ id: uid(), name: f.name.value.trim().slice(0, 60), days: {} }); closeModal(); save(); render(); return; }
+  if (kind === 'authmail') { const email = f.email.value.trim(); try { await api('/auth/magic', { method: 'POST', body: JSON.stringify({ email }) }); AUTH = { step: 'mail', email }; renderAuth(); } catch (err) { toast(err.message || 'Envoi impossible pour le moment'); } return; }
+  if (kind === 'onboard') { const name = cap(f.name.value.trim().slice(0, 40)); if (S.user) S.user.name = name; S.userName = name; S.zone = AUTH.zone || S.zone; if (f.sample.checked && !S.tasks.length) loadSample(); S.onboarded = true; AUTH = { step: 'done' }; save(); render(); toast('Bienvenue ' + name + ' ! Ton planning est prêt.'); return; }
+});
+document.addEventListener('keydown', e => {
+  if (popKey(e)) return;
+  if (e.key === 'Escape' && M) { closeModal(); return; }
+  if (e.key === 'n' && !M && !e.target.closest('input,textarea,[contenteditable]') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openTask(); M.mode = 'sugg'; renderModal(); }
+});
+document.addEventListener('pointermove', e => { const g = e.target.closest && e.target.closest('[data-tip]'); tipAt(e, g ? esc(g.dataset.tip) : null); }, { passive: true });
+let rzT, rzW = innerWidth; addEventListener('resize', () => { if (innerWidth === rzW) return; rzW = innerWidth; closePop(); clearTimeout(rzT); rzT = setTimeout(() => { if (view() === 'stats' && !M) render(); }, 200); });
+
+// ---------------------------------------------------------------- démarrage
+if (S.run && !findTask(S.run.id)) S.run = null;
+const tickTimers = () => { if (S.run && !S.run.paused) { const t = findTask(S.run.id); if (t) document.querySelectorAll('[data-timerbox]').forEach(b => { b.innerHTML = timerView(t, b.closest('.panel') ? 112 : 72); }); } };
+(async () => {
+  if (!S.onboarded) AUTH = { step: 'start' };
+  render();
+  await detectApi();
+  if (!(await handleLinkHash())) render();
+  setInterval(tickTimers, 1000);
+  setInterval(checkReminders, 30000); checkReminders();
+  setInterval(() => { if (!S.run && !M && !POP && ['dashboard', 'journee'].includes(view()) && !document.activeElement?.closest('form')) render(); }, 60000);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => { });
+})();
