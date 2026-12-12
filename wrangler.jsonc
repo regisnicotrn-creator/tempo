@@ -1,0 +1,22 @@
+{
+  // Configuration utilisée par Cloudflare (Workers) lors de « npx wrangler deploy ».
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tempo",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // Garde les variables ajoutées dans le tableau de bord Cloudflare à chaque déploiement.
+  "keep_vars": true,
+  "observability": { "enabled": true }
+
+  // ÉTAPE SERVEUR (facultative) : après avoir créé la base D1 « tempo »,
+  // ajoute une virgule après la ligne "observability" ci-dessus, puis décommente
+  // ces lignes en mettant le vrai identifiant de la base (Cloudflare > D1 > tempo) :
+  // "d1_databases": [
+  //   { "binding": "DB", "database_name": "tempo", "database_id": "COLLE-ICI-L-IDENTIFIANT" }
+  // ]
+}

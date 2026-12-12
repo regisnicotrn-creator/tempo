@@ -1,0 +1,6 @@
+# Copie ce fichier en .dev.vars pour tester en local (il n'est jamais envoyé sur GitHub).
+APP_URL=http://localhost:8787
+RESEND_API_KEY=re_xxxxxxxxxxxxxxxx
+MAIL_FROM=Tempo <onboarding@resend.dev>
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

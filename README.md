@@ -5,7 +5,8 @@ Site statique rapide (aucune dépendance, environ 50 Ko de code une fois compres
 - `public/` : le site (c'est ce dossier que Cloudflare publie)
 - `functions/api/[[path]].js` : l'API (comptes, synchro, partage, invitations, e-mails)
 - `schema.sql` : les tables de la base D1
-- `wrangler.example.toml`, `.dev.vars.example` : modèles de configuration (aucun secret dedans)
+- `wrangler.jsonc` + `src/worker.js` : configuration pour un déploiement en **Worker** Cloudflare (commande `npx wrangler deploy`)
+- `wrangler.example.toml`, `.dev.vars.example` : modèles pour un déploiement en **Pages** et pour les tests en local (aucun secret dedans)
 
 ## Ce qui marche tout de suite, sans serveur
 
@@ -22,29 +23,37 @@ GitHub n'est pas obligatoire, mais c'est le plus pratique : chaque modification 
 2. Envoie-y le contenu de ce dossier (glisser-déposer dans « Add file > Upload files » suffit).
    Le fichier `.gitignore` empêche d'envoyer les secrets (`.dev.vars`).
 
-## 2. Publier sur Cloudflare Pages
+## 2. Publier sur Cloudflare
 
-1. Tableau de bord Cloudflare > **Workers & Pages** > **Créer** > onglet **Pages** > **Connecter à Git**, choisis le dépôt.
-2. Réglages de build :
-   - Framework : **Aucun**
-   - Commande de build : **vide**
-   - Dossier de sortie : **`public`**
-3. Enregistre et déploie. Le site est en ligne sur `https://<nom>.pages.dev`.
+Cloudflare propose deux types de projet. Les deux marchent avec ce dossier.
 
-Sans GitHub : **Workers & Pages > Créer > Pages > Importer des fichiers**, puis dépose le dossier `public` **et** le dossier `functions` (ou en ligne de commande : `npx wrangler pages deploy public`, depuis ce dossier, pour inclure l'API).
+### Option A : Worker (c'est ce que Cloudflare crée par défaut depuis « Workers & Pages > Créer »)
+
+1. **Workers & Pages > Créer > Importer un dépôt Git**, choisis le dépôt.
+2. Nom du projet : **`tempo`** (il doit être identique à `"name"` dans `wrangler.jsonc` ; si tu choisis un autre nom, change-le aussi dans ce fichier).
+3. Commande de build : **vide**. Commande de déploiement : **`npx wrangler deploy`** (valeur par défaut).
+4. Déploie. Le site est en ligne sur `https://tempo.<ton-compte>.workers.dev`.
+
+### Option B : Pages
+
+1. **Workers & Pages > Créer > onglet Pages > Connecter à Git**, choisis le dépôt.
+2. Framework : **Aucun**, commande de build : **vide**, dossier de sortie : **`public`**.
+3. Le site est en ligne sur `https://<nom>.pages.dev`.
 
 ## 3. Créer la base D1
 
 1. **Workers & Pages > D1 > Créer** une base nommée `tempo`.
 2. Onglet **Console** de la base : colle le contenu de `schema.sql` et exécute.
-3. Dans ton projet Pages > **Réglages > Liaisons (Bindings)** > **Ajouter > Base D1** : nom de variable **`DB`**, base `tempo`.
+3. Relie la base au site, nom de variable **`DB`** :
+   - **Worker (option A)** : ouvre `wrangler.jsonc` sur GitHub (icône crayon), décommente le bloc `d1_databases` en suivant le commentaire et colle l'identifiant de la base (visible sur la page de la base D1). Enregistre : Cloudflare redéploie tout seul. *(Une liaison ajoutée seulement dans le tableau de bord serait effacée au déploiement suivant.)*
+   - **Pages (option B)** : projet > **Réglages > Liaisons** > **Ajouter > Base D1** : variable `DB`, base `tempo`.
 
 ## 4. Les e-mails (lien de connexion, partages, invitations)
 
 1. Crée un compte sur resend.com (gratuit jusqu'à 3 000 e-mails par mois), ajoute et vérifie ton domaine.
 2. Crée une clé API.
-3. Projet Pages > **Réglages > Variables et secrets** (Production) :
-   - `APP_URL` = `https://ton-adresse.pages.dev` (ou ton domaine, sans `/` final)
+3. Projet > **Réglages > Variables et secrets** (Production) :
+   - `APP_URL` = l'adresse du site, par exemple `https://tempo.ton-compte.workers.dev` (ou ton domaine, sans `/` final)
    - `MAIL_FROM` = `Tempo <bonjour@ton-domaine.fr>`
    - `RESEND_API_KEY` = la clé, en type **Secret**
 
@@ -79,10 +88,9 @@ Un seul fichier JS et un seul CSS, polices Inter et Space Grotesk hébergées su
 
 ```
 npm install
-cp wrangler.example.toml wrangler.toml   # puis mets l'id de ta base D1
 cp .dev.vars.example .dev.vars           # puis tes clés de test
 npm run db:local
-npm run dev                              # http://localhost:8788
+npm run dev                              # http://localhost:8787
 ```
 
-(`wrangler.toml` sert seulement en local et n'est pas envoyé sur GitHub : en ligne, ce sont les réglages du tableau de bord Cloudflare qui comptent.)
+(Pour tester l'option Pages en local : `cp wrangler.example.toml wrangler.toml` puis `npx wrangler pages dev public`. Ce `wrangler.toml` n'est pas envoyé sur GitHub.)
