@@ -11,6 +11,9 @@
   },
   // Garde les variables ajoutées dans le tableau de bord Cloudflare à chaque déploiement.
   "keep_vars": true,
+  // Active l adresse publique tempo.<compte>.workers.dev
+  "workers_dev": true,
+  "preview_urls": true,
   "observability": { "enabled": true }
 
   // ÉTAPE SERVEUR (facultative) : après avoir créé la base D1 « tempo »,
