@@ -62,7 +62,7 @@ function feries(y) {
 
 // ---------------------------------------------------------------- état
 const STORE = 'tempo-v1';
-const mk = o => Object.assign({ id: uid(), title: '', cat: 'perso', date: TODAY(), start: 600, dur: 30, est: 30, type: 'ponctuelle', movable: true, importance: 2, energy: 'moyenne', seq: '30/5', status: 'prevue', real: 0, subs: [], lieu: '', trajet: 0, reminders: [], rec: null, skip: [], doneAt: null }, o);
+const mk = o => Object.assign({ id: uid(), title: '', cat: 'perso', date: TODAY(), start: 600, dur: 30, est: 30, type: 'ponctuelle', movable: true, importance: 2, energy: 'moyenne', seq: '30/5', status: 'prevue', real: 0, subs: [], lieu: '', geo: null, trajet: 0, reminders: [], rec: null, skip: [], doneAt: null }, o);
 function blank() {
   return {
     v: 1, updatedAt: 0, theme: 'sombre', accent: 0, zone: 'A', lang: 'fr', onboarded: false,
@@ -332,8 +332,10 @@ function energyGradient(dir, base, max, min) {
 }
 const adChip = t => `<button class="tag" data-act="open" data-id="${t.id}" title="Toute la journée" style="color:color-mix(in srgb, ${catOf(t.cat).color} 75%, var(--ink));background:color-mix(in srgb, ${catOf(t.cat).color} 14%, var(--surf));border:1px solid ${catOf(t.cat).color};cursor:pointer">${esc(t.title)} · journée</button>`;
 const chip = x => `<span class="tag" style="color:color-mix(in srgb, ${x.c} 75%, var(--ink));background:color-mix(in srgb, ${x.c} 14%, var(--surf))">${esc(x.t)}</span>`;
-const wazeUrl = a => 'https://waze.com/ul?q=' + encodeURIComponent(a) + '&navigate=yes';
-const wazeBtn = (a, cls) => `<a class="btn sm ${cls || ''}" href="${esc(wazeUrl(a))}" target="_blank" rel="noopener noreferrer" aria-label="Ouvrir ${esc(a)} dans Waze" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>Y aller avec Waze</a>`;
+const wazeUrl = t => { const g = t && t.geo; return g && isFinite(g[0]) && isFinite(g[1]) ? `https://www.waze.com/ul?ll=${(+g[0]).toFixed(6)},${(+g[1]).toFixed(6)}&navigate=yes` : 'https://www.waze.com/ul?q=' + encodeURIComponent(t.lieu || '') + '&navigate=yes'; };
+const WAZE_ICON = '<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path fill="#fff" stroke="#0B1A2A" stroke-width="2" d="M16 4C9.4 4 4 9 4 15.2c0 2.6 1 4.6 2.2 6-.2 1.6-1.2 2.6-2.4 3.1 1.9 1.1 4.6.9 6.4-.4 1.7.8 3.7 1.3 5.8 1.3 6.6 0 12-5 12-11.2S22.6 4 16 4z"/><circle cx="12" cy="13.5" r="1.6" fill="#0B1A2A"/><circle cx="20" cy="13.5" r="1.6" fill="#0B1A2A"/><path d="M11.5 18c1.2 1.4 2.7 2 4.5 2s3.3-.6 4.5-2" fill="none" stroke="#0B1A2A" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="27" r="2.2" fill="#0B1A2A"/><circle cx="21" cy="27" r="2.2" fill="#0B1A2A"/></svg>';
+const wazeBtn = t => `<a class="waze" href="${esc(wazeUrl(t))}" target="_blank" rel="noopener noreferrer" aria-label="Y aller avec Waze : ${esc(t.lieu)}">${WAZE_ICON}<span>Y aller avec Waze</span></a>`;
+const choice = (label, act, cur, opts) => `<fieldset class="choice"><legend>${label}</legend>${opts.map(o => `<button type="button" data-act="${act}" data-v="${o.v}" aria-pressed="${o.v === cur}"><i aria-hidden="true"></i><span><b>${o.t}</b><small>${o.d}</small></span></button>`).join('')}</fieldset>`;
 const impMark = t => t.importance === 3 ? '<span class="imp" title="Importance haute">!!</span>' : '';
 function frise(k) {
   const ts = timed(k).filter(t => catOf(t.cat).show), hrs = [];
@@ -354,7 +356,7 @@ function todoView(t) {
     <div class="top" style="gap:6px"><span class="tag" style="color:color-mix(in srgb, ${c.color} 80%, var(--ink));background:color-mix(in srgb, ${c.color} 16%, var(--surf))">${esc(c.name)}</span>${t.occ || t.parent ? `<span class="tag">↻ ${esc(recLabel((findTask(t.master || t.parent) || {}).rec))}</span>` : ''}${!t.movable ? '<span class="tag">non déplaçable</span>' : ''}${t.importance === 3 ? '<span class="tag" style="color:#FB923C">importance haute</span>' : t.importance === 1 ? '<span class="tag">importance basse</span>' : ''}${t.assigned ? `<span class="tag">confiée à ${esc(t.assigned)}</span>` : ''}<span class="muted small ml">${t.subs.length ? done + '/' + t.subs.length + ' faites' : ''}</span></div>
     <h2 style="font-size:19px">${esc(t.title)}</h2>
     <div class="muted small">${dayLabel(t.date)} · ${hm(t.start)} → ${hm(t.start + t.dur)}${t.reminders && t.reminders.length ? ' · rappel ' + t.reminders.map(r => r >= 60 ? r / 60 + ' h' : r + ' min').join(', ') + ' avant' : ''}</div>
-    ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${t.trajet ? ` · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b>` : ''}</span>${wazeBtn(t.lieu)}</div>` : ''}
+    ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${t.trajet ? ` · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b>` : ''}</span>${wazeBtn(t)}</div>` : ''}
     <div class="top" style="gap:8px"><span class="ink2">Durée</span><span class="step"><button aria-label="Moins 5 minutes" data-act="dur" data-id="${t.id}" data-d="-5">−</button><span>${dur(t.dur)}</span><button aria-label="Plus 5 minutes" data-act="dur" data-id="${t.id}" data-d="5">+</button></span>
     ${p && Math.abs(p.v - t.dur) >= 5 ? `<span class="muted small">tes ${p.n} dernières fois : ${dur(p.v)}</span><button class="btn sm" data-act="usep" data-id="${t.id}" data-v="${p.v}">Passer à ${dur(p.v)}</button>` : p ? `<span class="muted small">calée sur tes ${p.n} dernières fois</span>` : ''}</div>
     ${t.subs.length ? `<div class="todo">${t.subs.map((s, i) => `<label><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-act="sub" data-id="${t.id}" data-i="${i}"><span class="${s.done ? 'ok' : ''}">${esc(s.t)}</span><span class="d">${s.done && s.real ? s.real + ' / ' : ''}${s.d} min</span></label>`).join('')}</div>` : ''}
@@ -422,7 +424,7 @@ function vDashboard() {
   <div class="row" style="align-items:stretch">
     <section class="card col" style="flex:1.3 1 380px;gap:12px">${cur ? todoView(cur) + `<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:auto" data-timerbox>${timerView(cur, 72)}</div>` : `<div class="empty">${empty ? 'Ton planning est vide.<br><br><button class="btn pri" data-act="add">Ajouter ma première tâche</button>' : 'Rien de prévu pour le reste de la journée.'}</div>`}</section>
     <div class="col" style="flex:1 1 300px;max-width:440px">
-      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span><div style="margin-top:10px">${wazeBtn(go.lieu)}</div></section>` : ''}
+      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span><div style="margin-top:10px">${wazeBtn(go)}</div></section>` : ''}
       <section class="card col" style="gap:10px"><div class="top"><b>À venir</b><a href="#annee" class="small muted ml" style="text-decoration:none">Voir l’année →</a></div>
         ${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${whenLabel(x.i, x.k)}</span></div>`).join('') || '<span class="muted">Rien dans les 3 prochains mois.</span>'}</section>
       ${plans.length ? `<section class="card col" style="gap:8px"><b>${plans.length} tâche(s) en retard à reporter</b>
@@ -615,8 +617,8 @@ function openTask(pre) {
   pre = pre || {};
   const t = pre.id ? findTask(pre.id) : null, master = t && (t.occ || t.parent) ? findTask(t.master || t.parent) : t && t.rec ? t : null;
   const defRem = String(S.notif.def ?? '15');
-  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, allDay: !!t.allDay, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', lieu: t.lieu, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
-    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, lieu: '', trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '30/5' };
+  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, allDay: !!t.allDay, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', lieu: t.lieu, geo: t.geo || null, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
+    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, lieu: '', geo: null, trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '30/5' };
   if (!t) { const p = M.title && proposed(M.title, M.d); if (p && !pre.d) M.d = p.v; if (M.mat == null) M.mat = firstFree(M.mday, M.d); }
   renderModal();
 }
@@ -653,12 +655,12 @@ function taskModal() {
       <div class="row" style="gap:10px"><div class="f" style="flex:1 1 150px">Répéter${sel('rfreq', r.freq, [{ v: 'daily', label: 'Chaque jour' }, { v: 'weekly', label: 'Chaque semaine' }, { v: 'monthly', label: 'Chaque mois' }], v => { r.freq = v; renderModal(); })}</div>
       <div class="f" style="flex:1 1 120px">Tous les${sel('revery', r.every, [1, 2, 3, 4].map(v => ({ v, label: v === 1 ? (r.freq === 'daily' ? '1 jour' : r.freq === 'weekly' ? '1 semaine' : '1 mois') : v + (r.freq === 'daily' ? ' jours' : r.freq === 'weekly' ? ' semaines' : ' mois') })), v => { r.every = +v; renderModal(); })}</div></div>
       ${r.freq === 'weekly' ? `<div class="chips" role="group" aria-label="Jours">${[1, 2, 3, 4, 5, 6, 0].map(dd => `<button type="button" data-act="rday" data-v="${dd}" aria-pressed="${r.days.includes(dd)}">${cap(JOURS[dd])}</button>`).join('')}</div>` : ''}
-      <div class="f">Période<div class="seg"><button type="button" data-act="runtil" data-v="never" aria-pressed="${!r.until}">Sans fin</button><button type="button" data-act="runtil" data-v="date" aria-pressed="${!!r.until}">Jusqu’à une date</button></div></div>
+      ${choice('Jusqu’à quand ?', 'runtil', r.until ? 'date' : 'never', [{ v: 'never', t: 'Sans fin', d: 'Se répète toujours' }, { v: 'date', t: 'Jusqu’à une date', d: 'S’arrête au jour choisi' }])}
       ${r.until ? datef('ruid', r.until, v => { r.until = v < M.mday ? M.mday : v; renderModal(); }) : ''}
       <span class="muted small">À partir du ${parseKey(M.mode === 'manual' ? M.mday : (pick ? pick.k : M.mday)).getDate()} ${MOIS[parseKey(M.mode === 'manual' ? M.mday : (pick ? pick.k : M.mday)).getMonth()]} · ${esc(recLabel(r))}</span></div>` : ''}
     <div class="row" style="gap:10px"><div class="f" style="flex:1 1 200px">Rappel${sel('mrem', M.reminders, REM, v => { M.reminders = v; renderModal(); })}</div><div class="f" style="flex:1 1 200px">Séquence de travail${sel('mseq', M.seq, [{ v: '30/5', label: '30 min · 5 min de pause' }, { v: '25/5', label: '25 · 5' }, { v: '50/10', label: '50 · 10' }, { v: '0/0', label: 'Sans séquence' }], v => { M.seq = v; renderModal(); })}</div></div>
-    <div class="row" style="gap:10px"><label class="f" style="flex:2 1 180px">Lieu (facultatif)<input class="inp" data-live="lieu" maxlength="120" value="${esc(M.lieu)}" placeholder="ex. Cabinet dentaire"></label><label class="f" style="flex:1 1 100px">Trajet (min)<input class="inp" data-live="trajet" type="number" inputmode="numeric" min="0" max="240" step="5" value="${M.trajet}"></label></div>
-    ${M.allDay ? '' : `<div class="seg" role="group" aria-label="Choix du créneau"><button type="button" data-act="mmode" data-v="sugg" aria-pressed="${M.mode === 'sugg'}">Créneaux suggérés</button><button type="button" data-act="mmode" data-v="manual" aria-pressed="${M.mode === 'manual'}">Choisir moi-même</button></div>`}
+    <div class="row" style="gap:10px"><div class="f adr" style="flex:2 1 180px"><label for="lieuIn">Adresse (facultatif)</label><input id="lieuIn" class="inp" data-live="lieu" maxlength="120" value="${esc(M.lieu)}" placeholder="Tape une adresse, ex. 10 rue de la Paix Lyon" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="adrList"><div id="adrList" class="adrlist" role="listbox" hidden></div>${M.geo ? '<span class="small link">✓ Adresse précise : Waze ira au bon endroit</span>' : ''}</div><label class="f" style="flex:1 1 100px">Trajet (min)<input class="inp" data-live="trajet" type="number" inputmode="numeric" min="0" max="240" step="5" value="${M.trajet}"></label></div>
+    ${M.allDay ? '' : choice('Quand la faire ?', 'mmode', M.mode, [{ v: 'sugg', t: 'Tempo me propose', d: 'Les meilleurs créneaux libres' }, { v: 'manual', t: 'Je choisis moi-même', d: 'Le jour et l’heure de mon choix' }])}
     ${M.mode === 'sugg' ? `<div class="col" style="gap:8px">${sl.map((s, i) => `<button type="button" class="slot" data-act="mpick" data-i="${i}" aria-pressed="${i === M.pick}"><b>${dayLabel(s.k)} ${hm(s.s)} → ${hm(s.s + M.d)}</b>${i === 0 ? ' <span class="small link">· recommandé</span>' : ''}<div class="muted small">${cap(s.why)}</div></button>`).join('') || '<div class="muted">Aucun créneau libre sur 7 jours : choisis toi-même.</div>'}</div>`
     : `<div class="row" style="gap:10px"><div class="f" style="flex:1 1 220px">Jour${datef('mday', M.mday, v => { M.mday = v; renderModal(); })}</div>${M.allDay ? '' : `<div class="f" style="flex:1 1 160px">Heure${sel('mat', M.mat, timeSelOpts(M.mday, M.d, M.id), v => { M.mat = +v; renderModal(); })}</div>`}</div>${M.allDay ? '' : availStrip(M.mday, M.mat, M.d, M.id)}<div class="small" style="color:${cf ? '#EA580C' : 'var(--accInk)'}">${cf ? 'Chevauche « ' + esc(cf[3]) + ' » (' + hm(cf[0]) + '–' + hm(cf[1]) + '). Tu peux quand même planifier.' : 'Créneau libre.'}</div>`}
     <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri" ${pick ? '' : 'disabled'}>${M.id ? 'Enregistrer' : 'Planifier' + (pick ? ' ' + dayLabel(pick.k).toLowerCase() + (M.allDay ? ', toute la journée' : ' à ' + hm(pick.s)) : '')}</button></div></form>`;
@@ -668,7 +670,7 @@ function saveTaskModal(title) {
   if (M.newCat) { const n = M.newCat.name.trim(); if (!n) { toast('Donne un nom à la nouvelle catégorie'); return; } const c = { id: uid(), name: n.slice(0, 40), color: M.newCat.color, show: true }; S.cats.push(c); M.cat = c.id; M.newCat = null; }
   const rem = M.reminders === '0' ? [] : M.reminders.split(',').map(Number);
   if (M.allDay) pick.s = WAKE();
-  const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, allDay: !!M.allDay, reminders: rem, lieu: M.lieu.slice(0, 120), trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
+  const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, allDay: !!M.allDay, reminders: rem, lieu: M.lieu.slice(0, 120), geo: M.lieu ? M.geo || null : null, trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
   const rec = M.recurring ? { freq: M.rec.freq, every: M.rec.every || 1, days: M.rec.freq === 'weekly' ? (M.rec.days.length ? M.rec.days : [parseKey(pick.k).getDay()]) : [], until: M.rec.until && M.rec.until >= pick.k ? M.rec.until : null } : null;
   let t;
   if (M.id) {
@@ -747,6 +749,22 @@ function renderAuth() {
 }
 
 function copyLink(link) { const ok = () => toast('E-mail non envoyé : le lien est copié, colle-le dans un message'); if (navigator.clipboard) navigator.clipboard.writeText(link).then(ok, () => toast('Lien à transmettre : ' + link)); else toast('Lien à transmettre : ' + link); }
+// Autocomplétion d'adresses : Géoplateforme de l'IGN (Base Adresse Nationale), gratuite et sans clé.
+let adrT = null, adrSeq = 0, ADR = [];
+function adrSearch(input) {
+  clearTimeout(adrT); const q = input.value.trim(), list = $('#adrList'); if (!list) return;
+  if (q.length < 3) { list.hidden = true; input.setAttribute('aria-expanded', 'false'); return; }
+  adrT = setTimeout(async () => {
+    const seq = ++adrSeq;
+    try {
+      const r = await fetch('https://data.geopf.fr/geocodage/search?autocomplete=1&limit=6&q=' + encodeURIComponent(q.slice(0, 120)), { referrerPolicy: 'no-referrer', credentials: 'omit' });
+      if (!r.ok || seq !== adrSeq) return; const j = await r.json(); if (seq !== adrSeq || !$('#adrList')) return;
+      ADR = (j.features || []).filter(f => f.geometry && f.properties && f.properties.label).slice(0, 6).map(f => ({ label: String(f.properties.label).slice(0, 120), ctx: String(f.properties.context || '').slice(0, 80), lat: +f.geometry.coordinates[1], lon: +f.geometry.coordinates[0] }));
+      const L = $('#adrList'); L.innerHTML = ADR.map((a, i) => `<button type="button" class="opt" role="option" data-act="adrpick" data-i="${i}"><span>${esc(a.label)}<span class="muted small" style="display:block">${esc(a.ctx)}</span></span></button>`).join('');
+      L.hidden = !ADR.length; input.setAttribute('aria-expanded', String(!!ADR.length));
+    } catch (e) { }
+  }, 250);
+}
 // ---------------------------------------------------------------- serveur (Cloudflare Pages Functions + D1), optionnel
 const API = { ok: false };
 async function api(path, opts = {}) {
@@ -787,7 +805,7 @@ function checkReminders() {
   for (const k of [T, Tm]) for (const t of dayTasks(k)) for (const r of (t.reminders || [])) {
     if (t.status === 'faite') continue;
     const fire = (k === T ? 0 : 1440) + t.start - (t.trajet || 0) - r, id = t.id + '|' + k + '|' + r;
-    if (nm >= fire && nm < fire + 3 && !S.notified[id]) { S.notified[id] = T; changed = true; fireNotif(t.title, `${r >= 1440 ? 'demain' : r >= 60 ? 'dans ' + r / 60 + ' h' : 'dans ' + r + ' min'} · ${hm(t.start)}${t.trajet ? ' · pars à ' + hm(t.start - t.trajet) : ''}`, id, t.lieu); }
+    if (nm >= fire && nm < fire + 3 && !S.notified[id]) { S.notified[id] = T; changed = true; fireNotif(t.title, `${r >= 1440 ? 'demain' : r >= 60 ? 'dans ' + r / 60 + ' h' : 'dans ' + r + ' min'} · ${hm(t.start)}${t.trajet ? ' · pars à ' + hm(t.start - t.trajet) : ''}`, id, t.lieu ? t : null); }
   }
   if (nm >= 540 && !S.notified['bday|' + T]) { S.notified['bday|' + T] = T; changed = true; const k = key(addDays(now, S.notif.birthdays || 0)); S.events.filter(e => e.type === 'anniv' && e.date.slice(5) === k.slice(5)).forEach(e => fireNotif(e.title, S.notif.birthdays ? `dans ${S.notif.birthdays} jour(s)` : 'aujourd’hui', 'bday' + e.id)); }
   if (changed) { const lim = key(addDays(now, -3)); for (const x in S.notified) if (S.notified[x] < lim) delete S.notified[x]; save(true); }
@@ -1003,6 +1021,7 @@ document.addEventListener('click', e => {
     case 'md': M.d = clamp(M.d + +el.dataset.d, 5, 720); M.userD = true; renderModal(); return;
     case 'mimp': M.importance = +el.dataset.v; renderModal(); return;
     case 'men': M.energy = el.dataset.v; M.pick = 0; renderModal(); return;
+    case 'adrpick': { clearTimeout(adrT); adrSeq++; const a = ADR[+el.dataset.i]; if (!a || !M) return; M.lieu = a.label; M.geo = [a.lat, a.lon]; if (!M.trajet) M.trajet = 15; ADR = []; renderModal(); return; }
     case 'mmov': M.movable = !M.movable; renderModal(); return;
     case 'mallday': M.allDay = !M.allDay; if (M.allDay) { M.mode = 'manual'; M.movable = false; } renderModal(); return;
     case 'mrec': M.recurring = !M.recurring; if (M.recurring && M.mode === 'sugg') M.mode = 'manual'; renderModal(); return;
@@ -1050,7 +1069,7 @@ document.addEventListener('change', e => {
   else if (a === 'fcat') catOf(el.dataset.id).show = el.checked;
   else if (a === 'filt') S.filters[el.dataset.f] = el.checked;
   else if (a === 'importics' || a === 'importjson') { const f = el.files[0]; if (!f) return; if (f.size > 5e6) { toast('Fichier trop lourd (5 Mo maximum)'); return; } f.text().then(a === 'importics' ? importIcs : importJson); el.value = ''; return; }
-  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') M.lieu = el.value; else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); return; }
+  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') { if (el.value !== M.lieu) { M.lieu = el.value; M.geo = null; } } else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); return; }
   else return;
   save(); render();
 });
@@ -1059,7 +1078,7 @@ document.addEventListener('input', e => {
   if (l === 'title') { M.title = e.target.value; clearTimeout(M.tm); M.tm = setTimeout(() => { if (!M) return; const p = proposed(M.title, M.d); if (p && !M.userD && p.v !== M.d) { M.d = p.v; renderModal(); } }, 500); }
   else if (l === 'cname') M.name = e.target.value;
   else if (l === 'ncname') M.newCat.name = e.target.value;
-  else if (l === 'lieu') M.lieu = e.target.value;
+  else if (l === 'lieu') { M.lieu = e.target.value; M.geo = null; adrSearch(e.target); }
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, kind = f.dataset.form;

@@ -203,3 +203,23 @@ table.data td.n{text-align:right;font-variant-numeric:tabular-nums}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media print{.side,.tabbar,.mtop{display:none}}
+/* Choix clairs (créneau, période) */
+.choice{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.choice legend{font-size:13px;color:var(--ink2);margin-bottom:6px;padding:0;font-weight:600}
+.choice button{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:10px 12px;border:1.5px solid var(--line2);border-radius:12px;background:var(--field);color:var(--ink);min-height:56px}
+.choice button i{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--mute);margin-top:1px;position:relative}
+.choice button b{display:block;font-size:14px}
+.choice button small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.choice button[aria-pressed=true]{border-color:var(--accInk);background:var(--accSoft)}
+.choice button[aria-pressed=true] i{border-color:var(--accInk)}
+.choice button[aria-pressed=true] i::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accInk)}
+.choice button:focus-visible{outline:2px solid var(--accInk);outline-offset:2px}
+/* Bouton Waze */
+.waze{display:inline-flex;align-items:center;gap:10px;background:#33CCFF;color:#0B1A2A;font-weight:700;font-size:14px;text-decoration:none;padding:9px 16px 9px 10px;border-radius:12px;min-height:44px;box-shadow:0 2px 10px rgba(51,204,255,.25)}
+.waze:hover{background:#5AD6FF}
+.waze:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* Autocomplétion d'adresse */
+.adr{position:relative}
+.adrlist{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:30;background:var(--surf2);border:1px solid var(--line2);border-radius:12px;padding:4px;box-shadow:0 12px 32px rgba(0,0,0,.4);max-height:260px;overflow:auto}
+.adrlist .opt{width:100%;text-align:left;padding:8px 10px;border-radius:8px;display:block}
+.adrlist .opt:hover,.adrlist .opt:focus{background:var(--field)}
