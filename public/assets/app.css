@@ -274,3 +274,18 @@ button.meal,button.sleep{pointer-events:auto;cursor:pointer;text-align:left;bord
 .pv.me{background:var(--accSoft);color:var(--ink);outline:1.5px solid var(--accInk)}
 .rlog{margin:0;padding-left:4px;list-style:none;display:flex;flex-direction:column;gap:6px}
 .dli>.grow{flex:1 1 auto}
+/* Semaine · Projecteur */
+.week{--wband:color-mix(in srgb,var(--ink) 3.5%,transparent);--lateInk:color-mix(in srgb,#FB923C 60%,var(--ink))}
+.whead2{display:flex;flex-direction:column;gap:6px;min-height:38px;width:100%;text-align:left;padding:2px 2px 0;font-size:12.5px;color:var(--ink)}
+.whead2 .small{color:var(--ink2);font-size:11px;white-space:nowrap}
+.whead2.today b{color:var(--accInk)}
+.wprog{display:block;height:5px;border-radius:5px;background:var(--line);overflow:hidden}
+.wprog i{display:block;height:100%;background:var(--mute)}
+.whead2.today .wprog i{background:var(--acc)}
+.wcol.today{outline:1.5px solid color-mix(in srgb,var(--accInk) 55%,transparent);outline-offset:1px}
+.wpast{position:absolute;left:0;right:0;top:0;pointer-events:none}
+.wnow{position:absolute;left:0;right:0;border-top:2px solid var(--accInk);pointer-events:none;z-index:3}
+.wzap{position:absolute;right:30px;font-size:11px;color:var(--accInk)}
+.wcol .blk.wk{z-index:2}
+/* Roue sur ordinateur : fenêtre centrée */
+@media (min-width:821px){.pop.wheelbox{left:50%!important;right:auto;top:50%!important;bottom:auto;width:360px;transform:translate(-50%,-50%)}}
