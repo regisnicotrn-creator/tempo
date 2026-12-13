@@ -400,7 +400,7 @@ function todoView(t) {
     ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${t.trajet ? ` · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b>` : ''}</span></div>${navBtns(t)}` : ''}
     <div class="top" style="gap:8px"><span class="ink2">Durée</span><span class="step"><button aria-label="Moins 5 minutes" data-act="dur" data-id="${t.id}" data-d="-5">−</button><span>${dur(t.dur)}</span><button aria-label="Plus 5 minutes" data-act="dur" data-id="${t.id}" data-d="5">+</button></span>
     ${p && Math.abs(p.v - t.dur) >= 5 ? `<span class="muted small">tes ${p.n} dernières fois : ${dur(p.v)}</span><button class="btn sm" data-act="usep" data-id="${t.id}" data-v="${p.v}">Passer à ${dur(p.v)}</button>` : p ? `<span class="muted small">calée sur tes ${p.n} dernières fois</span>` : ''}</div>
-    ${t.subs.length ? `<div class="todo">${t.subs.map((s, i) => `<label><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-act="sub" data-id="${t.id}" data-i="${i}"><span class="${s.done ? 'ok' : ''}">${esc(s.t)}</span><span class="d">${s.done && s.real ? s.real + ' / ' : ''}${s.d} min</span></label>`).join('')}</div>` : ''}
+    ${t.subs.length ? `<div class="todo">${t.subs.map((s, i) => `<div class="subrow" ${t.subs.length > 1 ? `draggable="true" data-sdrag="${t.id}|${i}"` : ''}><label><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-act="sub" data-id="${t.id}" data-i="${i}"><span class="${s.done ? 'ok' : ''}">${esc(s.t)}</span><span class="d">${s.done && s.real ? s.real + ' / ' : ''}${s.d} min</span></label>${t.subs.length > 1 ? `<span class="ord sm"><button class="ibtn" aria-label="Monter ${esc(s.t)}" data-act="submv" data-id="${t.id}" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button><button class="ibtn" aria-label="Descendre ${esc(s.t)}" data-act="submv" data-id="${t.id}" data-i="${i}" data-d="1" ${i === t.subs.length - 1 ? 'disabled' : ''}>↓</button></span>` : ''}</div>`).join('')}</div>` : ''}
     <form class="row" style="gap:6px" data-form="addsub" data-id="${t.id}"><input name="t" class="inp" maxlength="120" placeholder="Ajouter une sous-tâche" aria-label="Nouvelle sous-tâche" style="flex:1 1 160px;min-height:38px"><input name="d" class="inp" type="number" inputmode="numeric" min="5" max="600" step="5" value="15" aria-label="Durée en minutes" style="width:80px;min-height:38px"><button class="btn sm" style="min-height:38px">Ajouter</button></form>
     <div class="row" style="gap:8px"><button class="btn sm" data-act="edit" data-id="${t.id}">Modifier</button><button class="btn sm" data-act="send" data-id="${t.id}">Envoyer à quelqu’un</button>${t.movable ? `<button class="btn sm" data-act="postpone" data-id="${t.id}">Reporter</button>` : ''}<button class="btn sm" data-act="del" data-id="${t.id}">Supprimer</button></div>
   </div>`;
@@ -453,9 +453,9 @@ const whenLabel = (i, k) => i === 0 ? 'aujourd’hui' : i === 1 ? 'demain' : i <
 // ---------------------------------------------------------------- vues
 function vDashboard() {
   const T = TODAY(), d = new Date(), cur = currentTask(), pend = pending(), L = load(T);
-  const plans = pend.slice(0, 4).map(t => { const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5); return { t, rest, s: suggest(rest, t.energy, t.id, 7, t.importance)[0] }; });
+  const plans = pend.slice(0, 8).map(t => { const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5); return { t, rest, s: suggest(rest, t.energy, t.id, 7, t.importance)[0] }; });
   const nm = nowMin(), go = timed(T).find(t => t.trajet && t.status === 'prevue' && t.start - t.trajet > nm - 5);
-  const up = upcomingList(6);
+  const up = upcomingList(6), todayList = timed(T).filter(t => catOf(t.cat).show).sort((a, b) => a.start - b.start);
   const empty = !S.tasks.length;
   return `<div class="top"><div><div class="muted small">${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</div><h1>${tr('hello')}${S.user || S.userName ? ' ' + esc((S.user && S.user.name) || S.userName) : ''}, ${tr('day')}</h1></div>
     <form data-form="quick" class="ml" style="display:flex;gap:8px;flex:1 1 300px;justify-content:flex-end"><input class="inp" name="q" maxlength="160" style="max-width:340px" placeholder="« Dentiste lundi 14h 30 min »" aria-label="Saisie rapide d’une tâche"><button class="btn pri">${tr('add')}</button></form></div>
@@ -466,11 +466,13 @@ function vDashboard() {
     <section class="card col" style="flex:1.3 1 380px;gap:12px">${cur ? todoView(cur) + `<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:auto" data-timerbox>${timerView(cur, 72)}</div>` : `<div class="empty">${empty ? 'Ton planning est vide.<br><br><button class="btn pri" data-act="add">Ajouter ma première tâche</button>' : 'Rien de prévu pour le reste de la journée.'}</div>`}</section>
     <div class="col" style="flex:1 1 300px;max-width:440px">
       ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span><div style="margin-top:10px">${navBtns(go)}</div></section>` : ''}
+      ${todayList.length ? `<section class="card col" style="gap:8px"><div class="top"><b>Tâches du jour</b><button class="small muted ml" style="text-decoration:underline" data-act="openlist">Ouvrir en liste</button></div><p class="muted small" style="margin:0">Glisse une tâche ou utilise ↑ ↓ pour changer l’ordre.</p>${orderList(T, todayList, true, 'sel')}</section>` : ''}
       <section class="card col" style="gap:10px"><div class="top"><b>À venir</b><a href="#annee" class="small muted ml" style="text-decoration:none">Voir l’année →</a></div>
         ${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${whenLabel(x.i, x.k)}</span></div>`).join('') || '<span class="muted">Rien dans les 3 prochains mois.</span>'}</section>
-      ${plans.length ? `<section class="card col" style="gap:8px"><b>${plans.length} tâche(s) en retard à reporter</b>
-        ${plans.map(({ t, rest, s }) => `<div class="top" style="justify-content:space-between"><span class="ink2">${esc(t.title)}${progress(t) > 0 ? ` · ${Math.round(progress(t) * 100)} %` : ''}</span><span class="link">${s ? `→ ${dayLabel(s.k)} ${hm(s.s)}` : 'aucun créneau'}</span></div>`).join('')}
-        <div class="row" style="gap:8px;margin-top:4px"><button class="btn light" style="flex:1" data-act="reportall">Tout reporter</button><button class="btn" style="flex:1" data-act="dismiss">Ignorer</button></div></section>` : ''}
+      ${plans.length ? `<section class="card col" style="gap:10px" aria-label="Tâches en retard"><div class="top"><b>${pend.length} tâche(s) en retard</b><span class="muted small ml">Choisis quoi faire pour chacune</span></div>
+        ${plans.map(({ t, rest, s }) => `<div class="odue"><label class="chk" style="align-items:flex-start;gap:10px"><input type="checkbox" class="check" data-act="osel" data-id="${t.id}" ${OUNSEL.has(t.id) ? '' : 'checked'} aria-label="Sélectionner ${esc(t.title)}"><span style="min-width:0"><b>${esc(t.title)}</b><span class="muted small" style="display:block">Prévue ${dayLabel(t.date).toLowerCase()} · reste ${dur(rest)}${progress(t) > 0 ? ` · ${Math.round(progress(t) * 100)} % fait` : ''}</span><span class="small ${s ? 'link' : 'muted'}" style="display:block">${s ? `Proposé : ${dayLabel(s.k).toLowerCase()} à ${hm(s.s)}` : 'Aucun créneau libre sur 7 jours'}</span></span></label>
+          <div class="oacts"><button class="btn sm pri" data-act="oreport" data-id="${t.id}">Reporter…</button><button class="btn sm" data-act="odone" data-id="${t.id}">✓ Faite</button><button class="btn sm" data-act="oskip" data-id="${t.id}">Ignorer</button><button class="btn sm" data-act="odel" data-id="${t.id}">Supprimer</button></div></div>`).join('')}
+        ${pend.length > 1 ? `<div class="row" style="gap:8px"><button class="btn light" style="flex:1" data-act="oreportsel">Reporter la sélection (${pend.filter(t => !OUNSEL.has(t.id)).length})</button><button class="btn" style="flex:1" data-act="oskipsel">Ignorer la sélection</button></div>` : ''}</section>` : ''}
       ${S.habits.length ? `<section class="card col" style="gap:6px"><div class="top"><b>Habitudes</b><a href="#objectifs" class="small muted ml" style="text-decoration:none">Tout voir</a></div>
         ${S.habits.map(h => `<label class="chk" style="justify-content:space-between"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="check" ${h.days[T] ? 'checked' : ''} data-act="habit" data-id="${h.id}">${esc(h.name)}</span><span class="muted small">série ${streak(h)} j</span></label>`).join('')}</section>` : ''}
     </div></div>`;
@@ -503,10 +505,13 @@ function dayList(k) {
   const ts = all.slice().sort(cmp), can = by === 'heure';
   return `<section class="card col tl-list" style="gap:10px;flex:1 1 440px"><div class="top"><b>${ts.length} tâche(s)</b><div class="ml" style="width:190px">${sel('dsort', by, SORTS, v => { S.daySort = v; save(); render(); })}</div></div>
     ${can ? '<p class="muted small" style="margin:0">Glisse une tâche (ou utilise ↑ ↓) pour changer l’ordre : les horaires s’échangent. Les tâches fixes 🔒 ne bougent pas.</p>' : '<p class="muted small" style="margin:0">Choisis « Par heure » pour pouvoir réordonner.</p>'}
-    <ol class="dlist" ${can ? 'data-dl="' + k + '"' : ''}>${ts.map((t, i) => `<li class="dli ${t.status === 'faite' ? 'done' : ''}" ${can && t.movable ? `draggable="true" data-drag="${t.id}"` : ''}>
+    ${orderList(k, ts, can, 'sel')}</section>`;
+}
+function orderList(k, ts, can, openAct) {
+  return `<ol class="dlist" ${can ? 'data-dl="' + k + '"' : ''}>${ts.map((t, i) => `<li class="dli ${t.status === 'faite' ? 'done' : ''}" ${can && t.movable ? `draggable="true" data-drag="${t.id}" data-dk="${k}"` : ''}>
       <span class="dot" style="background:${catOf(t.cat).color}"></span><span class="num small" style="width:44px;flex:none">${hm(t.start)}</span>
-      <button class="grow" style="text-align:left" data-act="sel" data-id="${t.id}"><b>${esc(t.title)}</b>${impMark(t)}<span class="muted small" style="display:block">${dur(t.dur)} · ${esc(catOf(t.cat).name)}${t.movable ? '' : ' · 🔒 fixe'}</span></button>
-      ${can ? `<span class="ord"><button class="ibtn" aria-label="Monter ${esc(t.title)}" data-act="mvup" data-id="${t.id}" ${!t.movable || i === 0 ? 'disabled' : ''}>↑</button><button class="ibtn" aria-label="Descendre ${esc(t.title)}" data-act="mvdn" data-id="${t.id}" ${!t.movable || i === ts.length - 1 ? 'disabled' : ''}>↓</button></span>` : ''}</li>`).join('') || '<li class="muted">Aucune tâche ce jour-là.</li>'}</ol></section>`;
+      <button class="grow" style="text-align:left;min-width:0" data-act="${openAct}" data-id="${t.id}"><b>${esc(t.title)}</b>${impMark(t)}<span class="muted small" style="display:block">${dur(t.dur)} · ${esc(catOf(t.cat).name)}${t.movable ? '' : ' · 🔒 fixe'}</span></button>
+      ${can ? `<span class="ord"><button class="ibtn" aria-label="Monter ${esc(t.title)}" data-act="mvup" data-id="${t.id}" data-k="${k}" ${!t.movable || i === 0 ? 'disabled' : ''}>↑</button><button class="ibtn" aria-label="Descendre ${esc(t.title)}" data-act="mvdn" data-id="${t.id}" data-k="${k}" ${!t.movable || i === ts.length - 1 ? 'disabled' : ''}>↓</button></span>` : ''}</li>`).join('') || '<li class="muted">Aucune tâche ce jour-là.</li>'}</ol>`;
 }
 // Échange les horaires de deux tâches du même jour (en gardant l'ordre chronologique des créneaux)
 function swapTasks(k, idA, idB) {
@@ -817,6 +822,7 @@ function renderModal() {
   const focusSel = document.activeElement && document.activeElement.dataset && (document.activeElement.dataset.live || document.activeElement.dataset.act);
   let h = '';
   if (M.kind === 'task') h = taskModal();
+  else if (M.kind === 'report') h = reportModal();
   else if (M.kind === 'cat') {
     const c = M.id ? catOf(M.id) : { name: '' }; M.color = M.color || c.color || freeColors()[0] || PALETTE[0];
     h = `<form class="modal" data-form="cat"><div class="top"><h2>${M.id ? 'Modifier la catégorie' : 'Nouvelle catégorie'}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Nom<input class="inp" name="name" maxlength="40" value="${esc(M.name ?? c.name)}" required autocomplete="off" data-live="cname"></label>
@@ -1126,6 +1132,59 @@ function deleteTask(id) {
       { label: 'Toute la série', pri: true, fn: () => { const mid = masterId || t.id; S.tasks = S.tasks.filter(x => x.id !== mid && x.parent !== mid); done(); } }]);
   } else { S.tasks = S.tasks.filter(x => x.id !== id); done(); toast('Tâche supprimée'); }
 }
+function subMove(id, i, j) {
+  const t = mut(id); if (!t || i === j || j < 0 || j >= t.subs.length) return;
+  const [x] = t.subs.splice(i, 1); t.subs.splice(j, 0, x); save(); render();
+}
+// Report des tâches en retard : une par une, créneau visible, confirmation
+const OUNSEL = new Set();
+const restOf = t => Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5);
+const dayFull = k => { const d = parseKey(k); return JOURSL[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]; };
+function openReport(ids) {
+  M = { kind: 'report', queue: ids.slice(), qi: 0, log: [], opened: false }; reportReset(); renderModal();
+}
+function reportReset() {
+  const t = findTask(M.queue[M.qi]); if (!t) return;
+  M.mode = 'sugg'; M.pick = 0; M.rest = restOf(t);
+  const first = suggest(M.rest, t.energy, t.id, 7, t.importance)[0];
+  M.mday = first ? first.k : TODAY(); M.mat = first ? first.s : Math.max(WAKE(), Math.ceil((nowMin() + 15) / 15) * 15);
+}
+function reportPick() {
+  const t = findTask(M.queue[M.qi]); if (!t) return null;
+  if (M.mode === 'manual') return { k: M.mday, s: M.mat };
+  M.slots = suggest(M.rest, t.energy, t.id, 7, t.importance); return M.slots[M.pick] || null;
+}
+function dayPreview(k, s, d, t) {
+  const items = [...timed(k).filter(x => x.id !== t.id && x.master !== t.id).map(x => ({ s: x.start, e: x.start + x.dur, n: x.title, fixed: !x.movable })), ...MEALS(k).map(([a, b, n]) => ({ s: a, e: a + b, n, meal: true }))].sort((a, b) => a.s - b.s);
+  const before = items.filter(x => x.s < s).slice(-2), after = items.filter(x => x.s >= s).slice(0, 2), cf = conflict(k, s, d, t.id);
+  const li = x => `<li class="pv"><span class="num">${hm(x.s)}</span><span>${esc(x.n)}${x.fixed ? ' 🔒' : ''}</span></li>`;
+  return `<div class="card col" style="gap:8px;background:var(--field);padding:12px"><div class="small ink2"><b>${cap(dayFull(k))}</b> · voici où elle se place</div>${availStrip(k, s, d, t.id)}
+    <ol class="pvlist">${before.map(li).join('')}<li class="pv me"><span class="num">${hm(s)}</span><span><b>${esc(t.title)}</b> · ${dur(d)} <span class="small">← ici</span></span></li>${after.map(li).join('')}</ol>
+    <div class="small" style="color:${cf ? '#EA580C' : 'var(--accInk)'}">${cf ? `Chevauche « ${esc(cf[3])} » (${hm(cf[0])}–${hm(cf[1])}). Tu peux quand même reporter.` : 'Créneau libre, rien n’est décalé.'}</div></div>`;
+}
+function reportModal() {
+  const t = findTask(M.queue[M.qi]), n = M.queue.length, last = M.log[M.log.length - 1];
+  if (!t) return `<div class="modal"><div class="top"><h2>Report terminé</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>${M.log.length ? `<ul class="rlog">${M.log.map(x => `<li>✓ « ${esc(x.title)} » reportée ${esc(x.when)}</li>`).join('')}</ul>` : '<p class="muted">Aucune tâche reportée.</p>'}<div class="row" style="gap:8px;justify-content:flex-end">${M.log.length ? `<button type="button" class="btn" data-act="rgo" data-k="${M.log[0].k}">Voir dans le planning</button>` : ''}<button type="button" class="btn pri" data-act="close">Fermer</button></div></div>`;
+  const pick = reportPick(), sl = M.mode === 'sugg' ? M.slots : [];
+  return `<div class="modal" aria-label="Reporter ${esc(t.title)}"><div class="top"><h2>Reporter « ${esc(t.title)} »</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
+    ${last && M.qi > 0 ? `<div class="okline" role="status">✓ « ${esc(last.title)} » reportée ${esc(last.when)}</div>` : ''}
+    <div class="muted small">${n > 1 ? `Tâche ${M.qi + 1} sur ${n} · ` : ''}prévue ${dayLabel(t.date).toLowerCase()} · reste ${dur(M.rest)} à faire${progress(t) > 0 ? ` (${Math.round(progress(t) * 100)} % déjà fait)` : ''}</div>
+    ${choice('Quand la refaire ?', 'rmode', M.mode, [{ v: 'sugg', t: 'Le plus pertinent', d: 'Tempo propose les meilleurs créneaux' }, { v: 'manual', t: 'Je choisis', d: 'Le jour et l’heure de mon choix' }])}
+    ${M.mode === 'sugg' ? `<div class="col" style="gap:8px">${sl.map((x, i) => `<button type="button" class="slot" data-act="rpick" data-i="${i}" aria-pressed="${i === M.pick}"><b>${dayLabel(x.k)} ${hm(x.s)} → ${hm(x.s + M.rest)}</b>${i === 0 ? ' <span class="small link">· le plus pertinent</span>' : ''}<div class="muted small">${cap(x.why)}</div></button>`).join('') || '<div class="muted">Aucun créneau libre sur 7 jours : choisis toi-même.</div>'}</div>`
+    : `<div class="row" style="gap:10px"><div class="f" style="flex:1 1 220px">Jour${datef('rday', M.mday, v => { M.mday = v; renderModal(); })}</div><div class="f" style="flex:1 1 160px">Heure${sel('rat', M.mat, timeSelOpts(M.mday, M.rest, t.id), v => { M.mat = +v; renderModal(); })}</div></div>`}
+    ${pick ? dayPreview(pick.k, pick.s, M.rest, t) : ''}
+    <div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap">${n > 1 ? `<button type="button" class="btn" data-act="rskip">Passer</button>` : `<button type="button" class="btn" data-act="close">Annuler</button>`}<button type="button" class="btn pri" data-act="rok" ${pick ? '' : 'disabled'}>${pick ? `Reporter ${dayLabel(pick.k).toLowerCase()} à ${hm(pick.s)}` : 'Reporter'}</button></div></div>`;
+}
+function reportConfirm() {
+  const t = findTask(M.queue[M.qi]), pick = t && reportPick(); if (!pick) return;
+  const m = mut(t.id); m.date = pick.k; m.start = pick.s; m.dur = M.rest; m.status = 'prevue'; m.subs = m.subs.filter(x => !x.done);
+  const when = (pick.k === TODAY() ? 'aujourd’hui' : dayFull(pick.k)) + ' à ' + hm(pick.s);
+  M.log.push({ title: t.title, when, k: pick.k }); OUNSEL.delete(t.id); save();
+  toast(`Tâche reportée ${when}`); reportNext();
+}
+function reportNext() {
+  M.qi++; if (M.qi < M.queue.length) reportReset(); render(); renderModal();
+}
 function postpone(id) {
   const t = findTask(id); if (!t) return;
   const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5), ss = suggest(rest, t.energy, t.id, 7, t.importance), s = ss.find(x => x.k > t.date) || ss[0];
@@ -1168,7 +1227,7 @@ document.addEventListener('click', e => {
     case 'year': S.year = curYear() + +el.dataset.d; break;
     case 'add': openTask(el.dataset.day ? { day: el.dataset.day } : {}); if (!el.dataset.day) { M.mode = 'sugg'; renderModal(); } return;
     case 'edit': openTask({ id }); return;
-    case 'postpone': postpone(id); return;
+    case 'postpone': openReport([id]); return;
     case 'del': deleteTask(id); return;
     case 'reportall': { let n = 0; pending().forEach(t => { const rest = Math.max(5, Math.round(t.dur * (1 - progress(t)) / 5) * 5), s = suggest(rest, t.energy, t.id, 7, t.importance)[0]; if (s) { t.date = s.k; t.start = s.s; t.dur = rest; t.status = 'prevue'; t.subs = t.subs.filter(x => !x.done); n++; } }); toast(n + ' tâche(s) replacée(s) dans ton planning'); break; }
     case 'dismiss': S.dismissed.push(...pending().map(t => t.id)); break;
@@ -1189,7 +1248,20 @@ document.addEventListener('click', e => {
     case 'ovsave': { const o = M.ov, base = mealsCfg(), same = o.meals.every((m, i) => m.s === base[i].s && m.d === base[i].d); S.dayOv = { ...(S.dayOv || {}) }; const v = {}; if (!same) v.meals = o.meals; if (o.wake !== WAKE()) v.wake = o.wake; if (o.bed !== BED()) v.bed = o.bed; if (Object.keys(v).length) S.dayOv[M.k] = v; else delete S.dayOv[M.k]; const lim = key(addDays(new Date(), -120)); for (const x in S.dayOv) if (x < lim) delete S.dayOv[x]; toast('Horaires modifiés pour ' + dayLabel(M.k).toLowerCase()); closeModal(); save(); render(); return; }
     case 'ovreset': { S.dayOv = { ...(S.dayOv || {}) }; delete S.dayOv[M.k]; toast('Horaires habituels rétablis'); closeModal(); save(); render(); return; }
     case 'daymode': S.dayMode = el.dataset.v; save(); render(); return;
-    case 'mvup': case 'mvdn': moveInList(S.day, el.dataset.id, a === 'mvup' ? -1 : 1); return;
+    case 'mvup': case 'mvdn': moveInList(el.dataset.k || S.day, el.dataset.id, a === 'mvup' ? -1 : 1); return;
+    case 'submv': subMove(id, +el.dataset.i, +el.dataset.i + +el.dataset.d); return;
+    case 'openlist': S.day = TODAY(); S.dayMode = 'liste'; save(true); location.hash = 'journee'; return;
+    case 'odone': finishTask(id); return;
+    case 'oskip': S.dismissed.push(id); OUNSEL.delete(id); save(); render(); toast('Tâche ignorée : elle ne sera plus proposée'); return;
+    case 'odel': deleteTask(id); return;
+    case 'oreport': openReport([id]); return;
+    case 'oreportsel': { const ids = pending().filter(t => !OUNSEL.has(t.id)).map(t => t.id); if (!ids.length) { toast('Coche au moins une tâche'); return; } openReport(ids); return; }
+    case 'oskipsel': { const ids = pending().filter(t => !OUNSEL.has(t.id)).map(t => t.id); S.dismissed.push(...ids); save(); render(); toast(ids.length + ' tâche(s) ignorée(s)'); return; }
+    case 'rmode': if (el.dataset.v === 'manual' && M.mode === 'sugg' && M.slots && M.slots[M.pick]) { M.mday = M.slots[M.pick].k; M.mat = M.slots[M.pick].s; } M.mode = el.dataset.v; renderModal(); return;
+    case 'rgo': S.day = el.dataset.k; S.sel = null; closeModal(); save(true); location.hash = 'journee'; return;
+    case 'rpick': M.pick = +el.dataset.i; renderModal(); return;
+    case 'rok': reportConfirm(); return;
+    case 'rskip': reportNext(); return;
     case 'mmov': M.movable = !M.movable; renderModal(); return;
     case 'mallday': M.allDay = !M.allDay; if (M.allDay) { M.mode = 'manual'; M.movable = false; } renderModal(); return;
     case 'mrec': M.recurring = !M.recurring; if (M.recurring && M.mode === 'sugg') M.mode = 'manual'; renderModal(); return;
@@ -1235,6 +1307,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target, a = el.dataset.act;
   if (a === 'sub') { const t = mut(el.dataset.id), s = t.subs[+el.dataset.i]; s.done = el.checked; if (s.done && S.run && S.run.id === t.id) s.real = Math.max(1, Math.round(elapsed() / 60000 - t.subs.filter((x, i) => x.done && i !== +el.dataset.i).reduce((q, x) => q + (x.real || 0), 0))); }
+  else if (a === 'osel') { if (el.checked) OUNSEL.delete(el.dataset.id); else OUNSEL.add(el.dataset.id); render(); return; }
   else if (a === 'habit') { const h = S.habits.find(x => x.id === el.dataset.id); if (el.checked) h.days[TODAY()] = true; else delete h.days[TODAY()]; if (el.checked) toast(`${h.name} : série de ${streak(h)} jour(s)`); }
   else if (a === 'fcat') catOf(el.dataset.id).show = el.checked;
   else if (a === 'filt') S.filters[el.dataset.f] = el.checked;
@@ -1244,10 +1317,13 @@ document.addEventListener('change', e => {
   save(); render();
 });
 let DRAG = null;
-document.addEventListener('dragstart', e => { const li = e.target.closest && e.target.closest('[data-drag]'); if (!li) return; DRAG = li.dataset.drag; e.dataTransfer.effectAllowed = 'move'; li.classList.add('dragging'); });
-document.addEventListener('dragend', () => { DRAG = null; document.querySelectorAll('.dli.dragging,.dli.over').forEach(x => x.classList.remove('dragging', 'over')); });
-document.addEventListener('dragover', e => { const li = DRAG && e.target.closest && e.target.closest('[data-drag]'); if (!li) return; e.preventDefault(); document.querySelectorAll('.dli.over').forEach(x => x.classList.remove('over')); if (li.dataset.drag !== DRAG) li.classList.add('over'); });
-document.addEventListener('drop', e => { const li = DRAG && e.target.closest && e.target.closest('[data-drag]'); if (!li) return; e.preventDefault(); const from = DRAG; DRAG = null; if (li.dataset.drag !== from) swapTasks(S.day, from, li.dataset.drag); });
+const dragEl = e => e.target.closest && e.target.closest(DRAG && DRAG.sub ? '[data-sdrag]' : '[data-drag]');
+document.addEventListener('dragstart', e => { const li = e.target.closest && e.target.closest('[data-drag],[data-sdrag]'); if (!li) return; DRAG = li.dataset.sdrag ? { sub: li.dataset.sdrag } : { id: li.dataset.drag, k: li.dataset.dk || S.day }; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', ''); } catch (x) { } li.classList.add('dragging'); });
+document.addEventListener('dragend', () => { DRAG = null; document.querySelectorAll('.dragging,.over').forEach(x => x.classList.remove('dragging', 'over')); });
+document.addEventListener('dragover', e => { const li = DRAG && dragEl(e); if (!li) return; e.preventDefault(); document.querySelectorAll('.over').forEach(x => x.classList.remove('over')); if (DRAG.sub ? li.dataset.sdrag !== DRAG.sub : li.dataset.drag !== DRAG.id) li.classList.add('over'); });
+document.addEventListener('drop', e => { const li = DRAG && dragEl(e); if (!li) return; e.preventDefault(); const d = DRAG; DRAG = null;
+  if (d.sub) { const [a, i] = d.sub.split('|'), [b, j] = li.dataset.sdrag.split('|'); if (a === b) subMove(a, +i, +j); }
+  else if (li.dataset.drag !== d.id) swapTasks(d.k, d.id, li.dataset.drag); });
 document.addEventListener('input', e => {
   if (e.target.closest && e.target.closest('.popsearch') && POP) { const q = e.target.value.trim().toLowerCase(); POP.el.querySelectorAll('.opt').forEach(o => o.hidden = !!q && !o.textContent.toLowerCase().includes(q)); return; }
   const l = e.target.dataset.live; if (!l || !M) return;
