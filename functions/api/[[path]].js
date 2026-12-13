@@ -5,6 +5,7 @@
 //   MAIL_FROM             "Tempo <bonjour@ton-domaine.fr>" (domaine vérifié chez Resend)
 //   GOOGLE_CLIENT_ID      identifiant OAuth Google (facultatif)
 //   GOOGLE_CLIENT_SECRET  secret OAuth Google (secret, facultatif)
+//   PLUS_FOR_ALL          "1" pour ouvrir les fonctions tempo+ à tous (bêta, avant Stripe)
 // Liaison D1 : DB (voir schema.sql)
 
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
@@ -24,14 +25,19 @@ const hm = m => pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
 function getCookie(req, name) { const c = req.headers.get('Cookie') || ''; const m = c.match(new RegExp('(?:^|;\\s*)' + name.replace(/[-_]/g, '\\$&') + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : null; }
 const setCookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 
+const FREE_DEVICES = 2;
+const isPlus = (env, u) => !!u && (env.PLUS_FOR_ALL === '1' || (u.plan === 'plus' && (!u.plan_until || u.plan_until > now())));
 async function currentUser(env, req) {
   const tok = getCookie(req, COOKIE); if (!tok) return null;
-  const row = await env.DB.prepare('SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?').bind(await sha256(tok), now()).first();
+  const row = await env.DB.prepare('SELECT u.id, u.email, u.name, u.plan, u.plan_until FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?').bind(await sha256(tok), now()).first();
   return row || null;
 }
 async function createSession(env, userId) {
   const tok = randomToken();
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').bind(await sha256(tok), userId, now() + SESSION_DAYS * 864e5, now()).run();
+  // Offre gratuite : synchro sur 2 appareils. Au-delà, l'appareil connecté depuis le plus longtemps est déconnecté.
+  const u = await env.DB.prepare('SELECT plan, plan_until FROM users WHERE id = ?').bind(userId).first();
+  if (!isPlus(env, u)) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?)').bind(userId, userId, FREE_DEVICES).run();
   return setCookie(COOKIE, tok, SESSION_DAYS * 86400);
 }
 async function userByEmail(env, email, name, googleSub) {
@@ -59,18 +65,60 @@ function recMatches(t, k) {
   if (r.freq === 'monthly') return d.getUTCDate() === s.getUTCDate() && ((d.getUTCFullYear() - s.getUTCFullYear()) * 12 + d.getUTCMonth() - s.getUTCMonth()) % every === 0;
   return false;
 }
-function sharedItems(state, scope, cats) {
-  const out = [], tasks = (state.tasks || []).filter(t => scope !== 'cats' || cats.includes(t.cat)), color = id => ((state.cats || []).find(c => c.id === id) || {}).color;
-  const start = new Date(Date.now() - 7 * 864e5);
-  for (let i = 0; i < 68; i++) {
+// Créneaux visibles par un proche selon le niveau d'accès : all (tout), cats (catégories choisies), busy (occupé seulement).
+function sharedItems(state, scope, cats, back = 7, days = 68) {
+  const out = [], tasks = (state.tasks || []).filter(t => t && typeof t.date === 'string' && (scope !== 'cats' || cats.includes(t.cat))), color = id => ((state.cats || []).find(c => c.id === id) || {}).color;
+  const start = new Date(Date.now() - back * 864e5);
+  for (let i = 0; i < days; i++) {
     const k = kd(new Date(start.getTime() + i * 864e5));
     for (const t of tasks) {
-      if (!(t.rec ? recMatches(t, k) : t.date === k)) continue;
-      out.push(scope === 'busy' ? { date: k, start: t.start, dur: t.dur } : { date: k, start: t.start, dur: t.dur, title: String(t.title || '').slice(0, 120), color: color(t.cat) });
-      if (out.length > 3000) return out;
+      let it = null;
+      if (t.rec) { if (recMatches(t, k)) it = { start: t.start, dur: t.dur, allDay: !!t.allDay }; }
+      else if (t.endDate && t.endDate > t.date) {
+        if (k === t.date) it = { start: t.start, dur: 1440 - t.start };
+        else if (k === t.endDate) it = { start: 0, dur: +t.end || 0 };
+        else if (k > t.date && k < t.endDate) it = { start: 0, dur: 1440, allDay: true };
+      } else if (t.date === k) it = { start: t.start, dur: t.dur, allDay: !!t.allDay };
+      if (!it || !(it.dur > 0)) continue;
+      it.date = k; it.start = Math.round(+it.start) || 0; it.dur = Math.round(+it.dur) || 0;
+      if (scope !== 'busy') { it.title = String(t.title || '').slice(0, 120); it.color = color(t.cat); }
+      out.push(it);
+      if (out.length > 4000) return out;
     }
   }
   return out;
+}
+// Créneaux nouveaux entre deux versions du planning (tâches ajoutées ou déplacées, dans les 60 prochains jours).
+function newSlots(before, after) {
+  const old = new Map((before.tasks || []).map(t => [t.id, t])), today = kd(new Date()), lim = kd(new Date(Date.now() + 60 * 864e5)), out = [];
+  for (const t of after.tasks || []) {
+    if (!t || typeof t !== 'object' || typeof t.date !== 'string') continue;
+    const o = old.get(t.id);
+    if (o && o.date === t.date && o.start === t.start && o.dur === t.dur) continue;
+    if (t.date < today || t.date > lim || t.status === 'faite') continue;
+    out.push({ title: String(t.title || '').slice(0, 120), cat: t.cat, date: t.date, start: Math.round(+t.start) || 0, dur: Math.round(+t.dur) || 0, allDay: !!t.allDay, rec: !!t.rec, moved: !!o });
+  }
+  return out;
+}
+const icsText = s => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const icsFold = l => { const out = []; while (l.length > 73) { out.push(l.slice(0, 73)); l = ' ' + l.slice(73); } out.push(l); return out.join('\r\n'); };
+const icsDT = (k, m) => k.replace(/-/g, '') + 'T' + pad(Math.floor(m / 60) % 24) + pad(m % 60) + '00';
+const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const nextDay = k => kd(new Date(pk(k).getTime() + 864e5));
+function buildIcs(state, name) {
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tempo//Planning//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + icsText(name), 'X-WR-TIMEZONE:Europe/Paris', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H', 'BEGIN:VTIMEZONE', 'TZID:Europe/Paris', 'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST', 'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT', 'BEGIN:STANDARD', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'], stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  for (const t of (state.tasks || []).slice(0, 5000)) {
+    if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(t.date || '')) continue;
+    const st = Math.round(+t.start) || 0, end = st + (Math.round(+t.dur) || 30), dEnd = kd(new Date(pk(t.date).getTime() + Math.floor(end / 1440) * 864e5));
+    L.push('BEGIN:VEVENT', 'UID:' + String(t.id).replace(/[^A-Za-z0-9@_-]/g, '') + '@tempo', 'DTSTAMP:' + stamp, ...(t.allDay ? ['DTSTART;VALUE=DATE:' + t.date.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + nextDay(t.date).replace(/-/g, '')] : ['DTSTART;TZID=Europe/Paris:' + icsDT(t.date, st), 'DTEND;TZID=Europe/Paris:' + icsDT(dEnd, end % 1440)]), 'SUMMARY:' + icsText(String(t.title || 'Tâche').slice(0, 200)));
+    if (t.lieu) L.push('LOCATION:' + icsText(String(t.lieu).slice(0, 200)));
+    if (t.note) L.push('DESCRIPTION:' + icsText(String(t.note).slice(0, 2000)));
+    const r = t.rec, F = r && { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' }[r.freq];
+    if (F) { L.push('RRULE:FREQ=' + F + (r.every > 1 ? ';INTERVAL=' + Math.round(r.every) : '') + (r.freq === 'weekly' && Array.isArray(r.days) && r.days.length ? ';BYDAY=' + r.days.map(d => BYDAY[d]).filter(Boolean).join(',') : '') + (/^\d{4}-\d{2}-\d{2}$/.test(r.until || '') ? ';UNTIL=' + r.until.replace(/-/g, '') + 'T235959' : '')); (t.skip || []).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).forEach(k => L.push((t.allDay ? 'EXDATE;VALUE=DATE:' + k.replace(/-/g, '') : 'EXDATE;TZID=Europe/Paris:' + icsDT(k, st)))); }
+    L.push('END:VEVENT');
+  }
+  L.push('END:VCALENDAR');
+  return L.map(icsFold).join('\r\n') + '\r\n';
 }
 async function readJson(req, max = 16384) {
   const len = +(req.headers.get('Content-Length') || 0); if (len > max) throw Object.assign(new Error('Requête trop volumineuse'), { status: 413 });
@@ -96,7 +144,7 @@ export async function onRequest(ctx) {
     }
     const ip = req.headers.get('CF-Connecting-IP') || '0';
 
-    if (path === '/me' && method === 'GET') { const u = await currentUser(env, req); return json({ user: u ? { email: u.email, name: u.name } : null, google: !!env.GOOGLE_CLIENT_ID }); }
+    if (path === '/me' && method === 'GET') { const u = await currentUser(env, req); return json({ user: u ? { email: u.email, name: u.name, plus: isPlus(env, u) } : null, google: !!env.GOOGLE_CLIENT_ID, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM) }); }
 
     // Connexion / création de compte par e-mail : code à 6 chiffres valable 10 minutes, 5 essais au maximum.
     if (path === '/auth/magic' && method === 'POST') {
@@ -188,10 +236,20 @@ export async function onRequest(ctx) {
       return json({ owner: sh.name, scope: sh.scope, items: sharedItems(data, sh.scope, JSON.parse(sh.cats || '[]')) });
     }
 
+    // Lien d'abonnement au calendrier (Google Agenda, Apple Calendrier, Outlook le relisent régulièrement).
+    m = path.match(/^\/cal\/([A-Za-z0-9_-]{20,80})\.ics$/);
+    if (m && method === 'GET') {
+      const u = await env.DB.prepare('SELECT id, name, plan, plan_until FROM users WHERE cal_token_hash = ?').bind(await sha256(m[1])).first();
+      if (!u || !isPlus(env, u)) return new Response('Lien inconnu ou désactivé', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      const st = await env.DB.prepare('SELECT data FROM states WHERE user_id = ?').bind(u.id).first();
+      return new Response(buildIcs(st ? JSON.parse(st.data) : {}, 'Tempo · ' + (u.name || '')), { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=900' } });
+    }
+
     // À partir d'ici, il faut être connecté.
     const user = await currentUser(env, req);
     if (!user) return err(401, 'Connexion requise');
 
+    if (path === '/me' && method === 'PATCH') { const name = String((await readJson(req)).name || '').trim().slice(0, 40); if (name) await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, user.id).run(); return json({ ok: true }); }
     if (path === '/state' && method === 'GET') { const r = await env.DB.prepare('SELECT data, updated_at FROM states WHERE user_id = ?').bind(user.id).first(); return json(r ? { data: JSON.parse(r.data), updatedAt: r.updated_at } : { data: null, updatedAt: 0 }); }
     if (path === '/state' && method === 'PUT') {
       const body = await readJson(req, 2_000_000);
@@ -200,6 +258,22 @@ export async function onRequest(ctx) {
       if (cur && body.base && cur.updated_at > body.base) return json({ error: 'Conflit', data: JSON.parse(cur.data), updatedAt: cur.updated_at }, 409);
       const at = now();
       await env.DB.prepare('INSERT INTO states (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(user.id, JSON.stringify(body.data), at).run();
+      // Proches : chaque nouveau créneau devient une alerte « créneau pris par X », selon ce que je leur montre.
+      if (cur) {
+        const fresh = newSlots(JSON.parse(cur.data), body.data).slice(0, 10);
+        if (fresh.length) {
+          const peers = (await env.DB.prepare('SELECT peer_id, level, cats FROM links WHERE owner_id = ?').bind(user.id).all()).results || [];
+          for (const pr of peers) {
+            const cl = JSON.parse(pr.cats || '[]');
+            for (const x of fresh) {
+              if (pr.level === 'cats' && !cl.includes(x.cat)) continue;
+              const { cat, ...pl } = x;
+              await env.DB.prepare('INSERT INTO events (user_id, from_id, payload, created_at) VALUES (?, ?, ?, ?)').bind(pr.peer_id, user.id, JSON.stringify(pr.level === 'busy' ? { date: x.date, start: x.start, dur: x.dur, allDay: x.allDay } : pl), at).run();
+            }
+          }
+          await env.DB.prepare('DELETE FROM events WHERE created_at < ?').bind(at - 30 * 864e5).run();
+        }
+      }
       return json({ ok: true, updatedAt: at });
     }
     if (path === '/shares' && method === 'POST') {
@@ -236,6 +310,108 @@ export async function onRequest(ctx) {
       const r = await env.DB.prepare('SELECT b.id, b.token, b.payload, b.from_name FROM inbox b JOIN invites i ON i.id = b.invite_id WHERE b.user_id = ? AND i.status = ? ORDER BY b.created_at DESC LIMIT 50').bind(user.id, 'pending').all();
       return json({ items: (r.results || []).map(x => ({ id: x.id, token: x.token, from: x.from_name, ...JSON.parse(x.payload) })) });
     }
+    // ---------- Proches et groupes
+    // Chaque lien est à sens unique : ce que owner montre à peer. Les groupes sont des listes privées de proches.
+    const plus = isPlus(env, user);
+    const LEVELS = ['all', 'cats', 'busy'];
+    const defLevel = kind => kind === 'amis' ? 'busy' : 'all';
+    const isPeer = async id => !!(await env.DB.prepare('SELECT 1 FROM links WHERE owner_id = ? AND peer_id = ?').bind(user.id, id).first());
+    if (path === '/people' && method === 'GET') {
+      const r = (await env.DB.prepare(`SELECT u.id, u.name, mine.level AS give, mine.cats AS give_cats, theirs.level AS see, theirs.cats AS see_cats, s.data
+        FROM links mine JOIN users u ON u.id = mine.peer_id LEFT JOIN links theirs ON theirs.owner_id = mine.peer_id AND theirs.peer_id = mine.owner_id LEFT JOIN states s ON s.user_id = mine.peer_id
+        WHERE mine.owner_id = ? ORDER BY u.name`).bind(user.id).all()).results || [];
+      const people = r.map(x => ({ id: x.id, name: x.name, give: x.give, giveCats: JSON.parse(x.give_cats || '[]'), see: x.see || null, items: x.see ? sharedItems(x.data ? JSON.parse(x.data) : {}, x.see, JSON.parse(x.see_cats || '[]'), 7, plus ? 400 : 14) : [] }));
+      const gr = (await env.DB.prepare('SELECT id, name, kind FROM groups WHERE owner_id = ? ORDER BY created_at').bind(user.id).all()).results || [];
+      const gm = (await env.DB.prepare('SELECT m.group_id, m.user_id FROM group_members m JOIN groups g ON g.id = m.group_id WHERE g.owner_id = ?').bind(user.id).all()).results || [];
+      const last = await env.DB.prepare('SELECT MAX(id) AS id FROM events WHERE user_id = ?').bind(user.id).first();
+      return json({ plus, people, groups: gr.map(g => ({ ...g, members: gm.filter(m => m.group_id === g.id).map(m => m.user_id) })), lastEvent: (last && last.id) || 0 });
+    }
+    m = path.match(/^\/people\/([A-Za-z0-9_-]{6,40})$/);
+    if (m && method === 'PATCH') {
+      const b = await readJson(req); if (!LEVELS.includes(b.give)) return err(400, 'Choix invalide');
+      const cl = Array.isArray(b.cats) ? b.cats.map(String).slice(0, 50) : [];
+      await env.DB.prepare('UPDATE links SET level = ?, cats = ? WHERE owner_id = ? AND peer_id = ?').bind(b.give, JSON.stringify(cl), user.id, m[1]).run();
+      return json({ ok: true });
+    }
+    if (m && method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM links WHERE (owner_id = ? AND peer_id = ?) OR (owner_id = ? AND peer_id = ?)').bind(user.id, m[1], m[1], user.id).run();
+      await env.DB.prepare('DELETE FROM group_members WHERE user_id = ? AND group_id IN (SELECT id FROM groups WHERE owner_id = ?)').bind(m[1], user.id).run();
+      await env.DB.prepare('DELETE FROM group_members WHERE user_id = ? AND group_id IN (SELECT id FROM groups WHERE owner_id = ?)').bind(user.id, m[1]).run();
+      return json({ ok: true });
+    }
+    if (path === '/groups' && method === 'POST') {
+      if (!plus) return err(402, 'Les groupes font partie de tempo+');
+      const b = await readJson(req), kind = ['couple', 'famille', 'amis', 'autre'].includes(b.kind) ? b.kind : 'autre';
+      const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM groups WHERE owner_id = ?').bind(user.id).first(); if (n.n >= 20) return err(429, '20 groupes au maximum');
+      const id = randomToken(12), name = String(b.name || '').trim().slice(0, 40) || { couple: 'Couple', famille: 'Famille', amis: 'Amis', autre: 'Groupe' }[kind];
+      await env.DB.prepare('INSERT INTO groups (id, owner_id, name, kind, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, user.id, name, kind, now()).run();
+      return json({ ok: true, id, name, kind });
+    }
+    m = path.match(/^\/groups\/([A-Za-z0-9_-]{6,40})$/);
+    if (m && (method === 'PATCH' || method === 'DELETE')) {
+      const g = await env.DB.prepare('SELECT id FROM groups WHERE id = ? AND owner_id = ?').bind(m[1], user.id).first(); if (!g) return err(404, 'Groupe introuvable');
+      if (method === 'DELETE') { await env.DB.prepare('DELETE FROM groups WHERE id = ?').bind(g.id).run(); return json({ ok: true }); }
+      const b = await readJson(req);
+      if (b.name) await env.DB.prepare('UPDATE groups SET name = ? WHERE id = ?').bind(String(b.name).trim().slice(0, 40), g.id).run();
+      if (Array.isArray(b.members)) {
+        await env.DB.prepare('DELETE FROM group_members WHERE group_id = ?').bind(g.id).run();
+        for (const id of b.members.slice(0, 50)) if (await isPeer(String(id))) await env.DB.prepare('INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)').bind(g.id, String(id)).run();
+      }
+      return json({ ok: true });
+    }
+    if (path === '/invite' && method === 'POST') {
+      if (!plus) return err(402, 'Inviter des proches fait partie de tempo+');
+      const b = await readJson(req), gid = b.group ? String(b.group) : null;
+      if (gid && !(await env.DB.prepare('SELECT 1 FROM groups WHERE id = ? AND owner_id = ?').bind(gid, user.id).first())) return err(404, 'Groupe introuvable');
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), x => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join('');
+      await env.DB.prepare('INSERT INTO people_invites (code_hash, owner_id, group_id, until, created_at) VALUES (?, ?, ?, ?, ?)').bind(await sha256(code), user.id, gid, now() + 7 * 864e5, now()).run();
+      const link = `${appUrl}/app/#rejoindre=${code}`, to = String(b.email || '').trim().toLowerCase();
+      let mailed = false;
+      if (to && EMAIL_RE.test(to)) mailed = await sendMail(env, to, `${user.name} t’invite à partager vos plannings sur Tempo`, mailLayout(`${user.name} t’invite sur Tempo`, 'Vous verrez vos disponibilités et pourrez caler des moments ensemble. Le compte Tempo est gratuit. Ce lien est valable 7 jours.', 'Accepter l’invitation', link), `${user.name} t’invite sur Tempo : ${link}`).then(() => true, () => false);
+      return json({ ok: true, code, link, mailed });
+    }
+    if (path === '/join' && method === 'POST') {
+      const code = String((await readJson(req)).code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length !== 8) return err(400, 'Code invalide');
+      const inv = await env.DB.prepare('SELECT i.owner_id, i.group_id, g.kind, u.name FROM people_invites i JOIN users u ON u.id = i.owner_id LEFT JOIN groups g ON g.id = i.group_id WHERE i.code_hash = ? AND i.until > ?').bind(await sha256(code), now()).first();
+      if (!inv) return err(404, 'Invitation expirée : demande un nouveau lien');
+      if (inv.owner_id === user.id) return err(400, 'C’est ta propre invitation');
+      const lv = defLevel(inv.kind);
+      await env.DB.prepare('INSERT OR IGNORE INTO links (owner_id, peer_id, level, cats, created_at) VALUES (?, ?, ?, ?, ?)').bind(inv.owner_id, user.id, lv, '[]', now()).run();
+      await env.DB.prepare('INSERT OR IGNORE INTO links (owner_id, peer_id, level, cats, created_at) VALUES (?, ?, ?, ?, ?)').bind(user.id, inv.owner_id, lv, '[]', now()).run();
+      if (inv.group_id) await env.DB.prepare('INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)').bind(inv.group_id, user.id).run();
+      return json({ ok: true, name: inv.name, level: lv });
+    }
+    if (path === '/events' && method === 'GET') {
+      const since = Math.max(0, +url.searchParams.get('since') || 0);
+      const r = (await env.DB.prepare('SELECT e.id, e.payload, e.created_at, u.name FROM events e JOIN users u ON u.id = e.from_id WHERE e.user_id = ? AND e.id > ? ORDER BY e.id LIMIT 30').bind(user.id, since).all()).results || [];
+      const last = await env.DB.prepare('SELECT MAX(id) AS id FROM events WHERE user_id = ?').bind(user.id).first();
+      return json({ items: r.map(x => ({ id: x.id, by: x.name, at: x.created_at, ...JSON.parse(x.payload) })), last: (last && last.id) || 0 });
+    }
+    // Tâche commune : seules les personnes choisies la reçoivent (à accepter ou refuser).
+    if (path === '/common' && method === 'POST') {
+      if (!plus) return err(402, 'Les tâches communes font partie de tempo+');
+      const b = await readJson(req), task = cleanTask(b.task || {}), ids = Array.isArray(b.with) ? [...new Set(b.with.map(String))].slice(0, 20) : [];
+      let sent = 0;
+      for (const id of ids) {
+        if (!(await isPeer(id))) continue;
+        const tok = randomToken(), iid = randomToken(12), to = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(id).first();
+        await env.DB.prepare('INSERT INTO invites (id, token_hash, sender_id, to_email, payload, assign, status, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)').bind(iid, await sha256(tok), user.id, to.email, JSON.stringify({ ...task, common: true }), 'pending', now()).run();
+        await env.DB.prepare('INSERT INTO inbox (id, user_id, invite_id, token, payload, from_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(randomToken(12), id, iid, tok, JSON.stringify({ ...task, common: true }), user.name, now()).run();
+        sent++;
+      }
+      return json({ ok: true, sent });
+    }
+    // Paiement : branché au lot « offres et Stripe ».
+    if (path === '/checkout' && method === 'POST') return err(501, 'Le paiement arrive très bientôt');
+    // ---------- tempo+ : lien d'abonnement au calendrier
+    if (path === '/cal' && method === 'POST') {
+      if (!plus) return err(402, 'Le lien d’abonnement fait partie de tempo+');
+      const tok = randomToken(24);
+      await env.DB.prepare('UPDATE users SET cal_token_hash = ? WHERE id = ?').bind(await sha256(tok), user.id).run();
+      return json({ ok: true, url: `${appUrl}/api/cal/${tok}.ics` });
+    }
+    if (path === '/cal' && method === 'DELETE') { await env.DB.prepare('UPDATE users SET cal_token_hash = NULL WHERE id = ?').bind(user.id).run(); return json({ ok: true }); }
     return err(404, 'Introuvable');
   } catch (e) {
     return err(e.status || 500, e.status ? e.message : 'Erreur interne');

@@ -15,12 +15,9 @@
   // Active l adresse publique tempo.<compte>.workers.dev
   "workers_dev": true,
   "preview_urls": true,
-  "observability": { "enabled": true }
-
-  // ÉTAPE SERVEUR (facultative) : après avoir créé la base D1 « tempo »,
-  // ajoute une virgule après la ligne "observability" ci-dessus, puis décommente
-  // ces lignes en mettant le vrai identifiant de la base (Cloudflare > D1 > tempo) :
-  // "d1_databases": [
-  //   { "binding": "DB", "database_name": "tempo", "database_id": "COLLE-ICI-L-IDENTIFIANT" }
-  // ]
+  "observability": { "enabled": true },
+  // Base D1 « tempo » (comptes, synchro, foyer, lien d'abonnement). Schéma : schema.sql
+  "d1_databases": [
+    { "binding": "DB", "database_name": "tempo", "database_id": "529f66f5-958c-4d90-b290-e7d3c5db301f" }
+  ]
 }
