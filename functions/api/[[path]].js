@@ -6,37 +6,45 @@
 //   GOOGLE_CLIENT_ID      identifiant OAuth Google (facultatif)
 //   GOOGLE_CLIENT_SECRET  secret OAuth Google (secret, facultatif)
 //   PLUS_FOR_ALL          "1" pour ouvrir les fonctions tempo+ à tous (bêta, avant Stripe)
+//   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET   paiement (voir functions/_lib/billing.js)
+//   MS_CLIENT_ID, MS_CLIENT_SECRET, SYNC_KEY   synchro Outlook et Google (voir functions/_lib/calsync.js)
+//   TOMTOM_KEY            trafic en temps réel (voir functions/_lib/digest.js)
 // Liaison D1 : DB (voir schema.sql)
+import { billingRoutes, stripeWebhook, subOf } from '../_lib/billing.js';
+import { syncRoutes, syncPublicRoutes } from '../_lib/calsync.js';
+import { digestRoutes } from '../_lib/digest.js';
 
-const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
-const err = (status, error) => json({ error }, status);
+export const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
+export const err = (status, error) => json({ error }, status);
 const enc = new TextEncoder();
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const randomToken = (n = 32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
-const sha256 = async s => b64url(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-const now = () => Date.now();
+export const randomToken = (n = 32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+export const sha256 = async s => b64url(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+export const now = () => Date.now();
 const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[^\s@<>()",;:]{1,190}\.[a-z]{2,24}$/i;
 const SESSION_DAYS = 30;
 const COOKIE = '__Host-tempo';
-const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
 const hm = m => pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
 
-function getCookie(req, name) { const c = req.headers.get('Cookie') || ''; const m = c.match(new RegExp('(?:^|;\\s*)' + name.replace(/[-_]/g, '\\$&') + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : null; }
-const setCookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+export function getCookie(req, name) { const c = req.headers.get('Cookie') || ''; const m = c.match(new RegExp('(?:^|;\\s*)' + name.replace(/[-_]/g, '\\$&') + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : null; }
+export const setCookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 
 const FREE_DEVICES = 2;
-const isPlus = (env, u) => !!u && (env.PLUS_FOR_ALL === '1' || (u.plan === 'plus' && (!u.plan_until || u.plan_until > now())));
-async function currentUser(env, req) {
+// tempo+ : abonnement à soi, ou place offerte par un proche abonné Duo ou Famille (table seats).
+export const isPlus = (env, u) => !!u && (env.PLUS_FOR_ALL === '1' || !!u.seat || (u.plan === 'plus' && (!u.plan_until || u.plan_until > now())));
+export const SEAT_SQL = "(SELECT o.id FROM seats st JOIN users o ON o.id = st.owner_id WHERE st.user_id = u.id AND o.plan = 'plus' AND (o.plan_until IS NULL OR o.plan_until > ?1) LIMIT 1)";
+export async function currentUser(env, req) {
   const tok = getCookie(req, COOKIE); if (!tok) return null;
-  const row = await env.DB.prepare('SELECT u.id, u.email, u.name, u.plan, u.plan_until FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?').bind(await sha256(tok), now()).first();
+  const row = await env.DB.prepare(`SELECT u.id, u.email, u.name, u.plan, u.plan_until, ${SEAT_SQL} AS seat FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?2 AND s.expires_at > ?1`).bind(now(), await sha256(tok)).first();
   return row || null;
 }
 async function createSession(env, userId) {
   const tok = randomToken();
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').bind(await sha256(tok), userId, now() + SESSION_DAYS * 864e5, now()).run();
   // Offre gratuite : synchro sur 2 appareils. Au-delà, l'appareil connecté depuis le plus longtemps est déconnecté.
-  const u = await env.DB.prepare('SELECT plan, plan_until FROM users WHERE id = ?').bind(userId).first();
+  const u = await env.DB.prepare(`SELECT plan, plan_until, ${SEAT_SQL} AS seat FROM users u WHERE id = ?2`).bind(now(), userId).first();
   if (!isPlus(env, u)) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?)').bind(userId, userId, FREE_DEVICES).run();
   return setCookie(COOKIE, tok, SESSION_DAYS * 86400);
 }
@@ -47,17 +55,17 @@ async function userByEmail(env, email, name, googleSub) {
   else if (googleSub) await env.DB.prepare('UPDATE users SET google_sub = COALESCE(google_sub, ?) WHERE id = ?').bind(googleSub, u.id).run();
   return u;
 }
-async function sendMail(env, to, subject, html, text) {
+export async function sendMail(env, to, subject, html, text) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) throw Object.assign(new Error('Envoi d’e-mails non configuré'), { status: 503 });
   const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, html, text }) });
   if (!r.ok) throw Object.assign(new Error('Envoi de l’e-mail impossible'), { status: 502 });
 }
-const mailLayout = (title, body, cta, url) => `<!doctype html><html><body style="margin:0;background:#0D1015;font-family:Inter,Arial,sans-serif;color:#E8ECF1"><div style="max-width:480px;margin:0 auto;padding:32px 24px"><div style="font-size:22px;font-weight:700">tempo<span style="color:#5EEAD4">.</span></div><h1 style="font-size:20px;margin:24px 0 12px">${escHtml(title)}</h1><div style="color:#B4BDC9;font-size:15px;line-height:1.5">${body}</div>${cta ? `<p style="margin:28px 0"><a href="${escHtml(url)}" style="background:#5EEAD4;color:#062A24;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px;display:inline-block">${escHtml(cta)}</a></p>` : ''}<p style="color:#8B95A3;font-size:12px">Si tu n’attendais pas ce message, ignore-le simplement.</p></div></body></html>`;
+export const mailLayout = (title, body, cta, url) => `<!doctype html><html><body style="margin:0;background:#0D1015;font-family:Inter,Arial,sans-serif;color:#E8ECF1"><div style="max-width:480px;margin:0 auto;padding:32px 24px"><div style="font-size:22px;font-weight:700">tempo<span style="color:#5EEAD4">.</span></div><h1 style="font-size:20px;margin:24px 0 12px">${escHtml(title)}</h1><div style="color:#B4BDC9;font-size:15px;line-height:1.5">${body}</div>${cta ? `<p style="margin:28px 0"><a href="${escHtml(url)}" style="background:#5EEAD4;color:#062A24;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px;display:inline-block">${escHtml(cta)}</a></p>` : ''}<p style="color:#8B95A3;font-size:12px">Si tu n’attendais pas ce message, ignore-le simplement.</p></div></body></html>`;
 
 // Règle de récurrence : même logique que le client, une date à la fois (aucune boucle possible).
 const pk = k => { const [y, m, d] = k.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 const kd = d => d.toISOString().slice(0, 10);
-function recMatches(t, k) {
+export function recMatches(t, k) {
   const r = t.rec; if (!r || k < t.date || (r.until && k > r.until) || (t.skip || []).includes(k)) return false;
   const d = pk(k), s = pk(t.date), n = Math.round((d - s) / 864e5), every = Math.max(1, r.every || 1);
   if (r.freq === 'daily') return n % every === 0;
@@ -120,7 +128,7 @@ function buildIcs(state, name) {
   L.push('END:VCALENDAR');
   return L.map(icsFold).join('\r\n') + '\r\n';
 }
-async function readJson(req, max = 16384) {
+export async function readJson(req, max = 16384) {
   const len = +(req.headers.get('Content-Length') || 0); if (len > max) throw Object.assign(new Error('Requête trop volumineuse'), { status: 413 });
   const txt = await req.text(); if (txt.length > max) throw Object.assign(new Error('Requête trop volumineuse'), { status: 413 });
   try { return JSON.parse(txt || '{}'); } catch (e) { throw Object.assign(new Error('JSON invalide'), { status: 400 }); }
@@ -137,6 +145,7 @@ export async function onRequest(ctx) {
   const appUrl = (env.APP_URL || url.origin).replace(/\/$/, '');
   try {
     if (!env.DB) return path === '/me' ? json({ user: null, google: false, db: false }) : err(503, 'Base de données non branchée');
+    if (path === '/stripe/webhook' && method === 'POST') return stripeWebhook(env, req);
     // Protection CSRF : les écritures exigent l'en-tête X-Tempo et la même origine.
     if (method !== 'GET' && method !== 'HEAD') {
       const origin = req.headers.get('Origin');
@@ -144,7 +153,16 @@ export async function onRequest(ctx) {
     }
     const ip = req.headers.get('CF-Connecting-IP') || '0';
 
-    if (path === '/me' && method === 'GET') { const u = await currentUser(env, req); return json({ user: u ? { email: u.email, name: u.name, plus: isPlus(env, u) } : null, google: !!env.GOOGLE_CLIENT_ID, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM) }); }
+    if (path === '/me' && method === 'GET') {
+      const u = await currentUser(env, req); let sub = null, prefs = null;
+      if (u) {
+        const s = await subOf(env, u.id); if (s) sub = { kind: s.kind, period: s.period, source: s.source, status: s.status, until: s.until, manage: !!(s.stripe_customer && env.STRIPE_SECRET_KEY) };
+        if (u.seat && !(s && ['active', 'trialing', 'past_due'].includes(s.status) && (!s.until || s.until > now()))) { const o = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(u.seat).first(); sub = { kind: 'invite', by: o ? o.name : '', source: 'seat', status: 'active' }; }
+        prefs = await env.DB.prepare('SELECT daily_at, weekly FROM mail_prefs WHERE user_id = ?').bind(u.id).first();
+      }
+      return json({ user: u ? { email: u.email, name: u.name, plus: isPlus(env, u), sub, prefs } : null, google: !!env.GOOGLE_CLIENT_ID, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), pay: !!env.STRIPE_SECRET_KEY, traffic: !!env.TOMTOM_KEY });
+    }
+    { const r = await syncPublicRoutes(env, req, path, method, url, appUrl, currentUser); if (r) return r; }
 
     // Connexion / création de compte par e-mail : code à 6 chiffres valable 10 minutes, 5 essais au maximum.
     if (path === '/auth/magic' && method === 'POST') {
@@ -239,7 +257,7 @@ export async function onRequest(ctx) {
     // Lien d'abonnement au calendrier (Google Agenda, Apple Calendrier, Outlook le relisent régulièrement).
     m = path.match(/^\/cal\/([A-Za-z0-9_-]{20,80})\.ics$/);
     if (m && method === 'GET') {
-      const u = await env.DB.prepare('SELECT id, name, plan, plan_until FROM users WHERE cal_token_hash = ?').bind(await sha256(m[1])).first();
+      const u = await env.DB.prepare(`SELECT id, name, plan, plan_until, ${SEAT_SQL} AS seat FROM users u WHERE cal_token_hash = ?2`).bind(now(), await sha256(m[1])).first();
       if (!u || !isPlus(env, u)) return new Response('Lien inconnu ou désactivé', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       const st = await env.DB.prepare('SELECT data FROM states WHERE user_id = ?').bind(u.id).first();
       return new Response(buildIcs(st ? JSON.parse(st.data) : {}, 'Tempo · ' + (u.name || '')), { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=900' } });
@@ -324,7 +342,10 @@ export async function onRequest(ctx) {
       const gr = (await env.DB.prepare('SELECT id, name, kind FROM groups WHERE owner_id = ? ORDER BY created_at').bind(user.id).all()).results || [];
       const gm = (await env.DB.prepare('SELECT m.group_id, m.user_id FROM group_members m JOIN groups g ON g.id = m.group_id WHERE g.owner_id = ?').bind(user.id).all()).results || [];
       const last = await env.DB.prepare('SELECT MAX(id) AS id FROM events WHERE user_id = ?').bind(user.id).first();
-      return json({ plus, people, groups: gr.map(g => ({ ...g, members: gm.filter(m => m.group_id === g.id).map(m => m.user_id) })), lastEvent: (last && last.id) || 0 });
+      const seatRows = (await env.DB.prepare('SELECT user_id FROM seats WHERE owner_id = ?').bind(user.id).all()).results || [], sub = await subOf(env, user.id);
+      const seatMax = user.seat ? 0 : (sub && ['active', 'trialing', 'past_due'].includes(sub.status) ? ({ duo: 1, famille: 5 }[sub.kind] || 0) : 0);
+      people.forEach(p => { p.seat = seatRows.some(x => x.user_id === p.id); });
+      return json({ plus, seats: { max: seatMax, used: seatRows.length }, people, groups: gr.map(g => ({ ...g, members: gm.filter(m => m.group_id === g.id).map(m => m.user_id) })), lastEvent: (last && last.id) || 0 });
     }
     m = path.match(/^\/people\/([A-Za-z0-9_-]{6,40})$/);
     if (m && method === 'PATCH') {
@@ -402,8 +423,8 @@ export async function onRequest(ctx) {
       }
       return json({ ok: true, sent });
     }
-    // Paiement : branché au lot « offres et Stripe ».
-    if (path === '/checkout' && method === 'POST') return err(501, 'Le paiement arrive très bientôt');
+    // Lot 4 : paiement et codes promo, synchro des agendas, e-mails et trafic.
+    for (const routes of [billingRoutes, syncRoutes, digestRoutes]) { const r = await routes(env, req, path, method, user, appUrl, plus, url); if (r) return r; }
     // ---------- tempo+ : lien d'abonnement au calendrier
     if (path === '/cal' && method === 'POST') {
       if (!plus) return err(402, 'Le lien d’abonnement fait partie de tempo+');

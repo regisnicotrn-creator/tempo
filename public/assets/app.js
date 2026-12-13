@@ -72,7 +72,7 @@ function blank() {
     tasks: [], events: [], history: {}, habits: [], goals: [], inbox: [], sent: [], shares: [], dismissed: [], notified: {}, book: [], memo: {},
     a11y: { size: 100, cb: false }, rhythm: { wake: 420, bed: 1380 }, notif: { def: 15, birthdays: 3, types: {} }, dayOv: {},
     filters: { hol: true, fer: true, anniv: true, conge: true },
-    sync: { google: false, outlook: false, apple: false },
+    sync: { google: false, outlook: false, apple: false }, mailp: { at: null, weekly: false }, home: null, geoOn: false, bilanSeen: null,
     run: null, sel: null, day: TODAY(), weekOff: 0, month: null, year: null, statsRange: 30
   };
 }
@@ -414,10 +414,10 @@ function frise(k) {
 function todoView(t) {
   const p = proposed(t.title, t.est), c = catOf(t.cat), done = t.subs.filter(s => s.done).length;
   return `<div class="col" style="gap:10px">
-    <div class="top" style="gap:6px"><span class="tag" style="color:color-mix(in srgb, ${c.color} 80%, var(--ink));background:color-mix(in srgb, ${c.color} 16%, var(--surf))">${esc(c.name)}</span>${t.occ || t.parent ? `<span class="tag">↻ ${esc(recLabel((findTask(t.master || t.parent) || {}).rec))}</span>` : ''}${!t.movable ? '<span class="tag">non déplaçable</span>' : ''}${t.importance === 3 ? '<span class="tag" style="color:#FB923C">importance haute</span>' : t.importance === 1 ? '<span class="tag">importance basse</span>' : ''}${t.assigned ? `<span class="tag">confiée à ${esc(t.assigned)}</span>` : ''}<span class="muted small ml">${t.subs.length ? done + '/' + t.subs.length + ' faites' : ''}</span></div>
+    <div class="top" style="gap:6px"><span class="tag" style="color:color-mix(in srgb, ${c.color} 80%, var(--ink));background:color-mix(in srgb, ${c.color} 16%, var(--surf))">${esc(c.name)}</span>${t.occ || t.parent ? `<span class="tag">↻ ${esc(recLabel((findTask(t.master || t.parent) || {}).rec))}</span>` : ''}${!t.movable ? '<span class="tag">non déplaçable</span>' : ''}${t.importance === 3 ? '<span class="tag" style="color:#FB923C">importance haute</span>' : t.importance === 1 ? '<span class="tag">importance basse</span>' : ''}${t.assigned ? `<span class="tag">confiée à ${esc(t.assigned)}</span>` : ''}${t.ext ? `<span class="tag" title="Synchronisé avec ton agenda">${t.ext.p === 'google' ? 'Google Agenda' : 'Outlook'}</span>` : ''}<span class="muted small ml">${t.subs.length ? done + '/' + t.subs.length + ' faites' : ''}</span></div>
     <h2 style="font-size:19px">${esc(t.title)}</h2>
     <div class="muted small">${dayLabel(t.date)} · ${hm(t.start)} → ${hm(t.start + t.dur)}${t.reminders && t.reminders.length ? ' · rappels ' + t.reminders.slice().sort((a, b) => a - b).map(r => remLabel(r).replace(' avant', '')).join(', ') + ' avant' : ''}</div>
-    ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${t.trajet ? ` · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b>` : ''}</span></div>${navBtns(t)}` : ''}
+    ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${trj(t) ? ` · trajet ${trj(t)} min · <b class="link">pars à ${hm(t.start - trj(t))}</b>${trafTxt(t)}` : ''}</span></div>${navBtns(t)}` : ''}
     ${t.note ? `<div class="tnote">${esc(t.note)}</div>` : ''}
     <div class="top" style="gap:8px"><span class="ink2">Durée</span><span style="width:130px">${sel('tdur', t.dur, durOpts(t.dur), v => { mut(t.id).dur = +v; save(); render(); }, 'aria-label="Durée"', 'dur')}</span>
     ${p && Math.abs(p.v - t.dur) >= 5 ? `<span class="muted small">tes ${p.n} dernières fois : ${dur(p.v)}</span><button class="btn sm" data-act="usep" data-id="${t.id}" data-v="${p.v}">Passer à ${dur(p.v)}</button>` : p ? `<span class="muted small">calée sur tes ${p.n} dernières fois</span>` : ''}</div>
@@ -487,10 +487,11 @@ function vDashboard() {
   <div class="row" style="align-items:stretch">
     <section class="card col" style="flex:1.3 1 380px;gap:12px">${cur ? todoView(cur) + `<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:auto" data-timerbox>${timerView(cur, 72)}</div>` : `<div class="empty">${empty ? 'Ton planning est vide.<br><br><button class="btn pri" data-act="add">Ajouter ma première tâche</button>' : 'Rien de prévu pour le reste de la journée.'}</div>`}</section>
     <div class="col" style="flex:1 1 300px;max-width:440px">
-      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span><div style="margin-top:10px">${navBtns(go)}</div></section>` : ''}
+      ${bilanBox()}
+      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - trj(go))}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${trj(go)} min de trajet</span>${trafTxt(go)}<div style="margin-top:10px">${navBtns(go)}</div></section>` : ''}
       <section class="card col" style="gap:10px"><div class="top"><b>À venir</b><a href="#annee" class="small muted ml" style="text-decoration:none">Voir l’année →</a></div>
         ${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${whenLabel(x.i, x.k)}</span>${jPill(x.i)}</div>`).join('') || '<span class="muted">Rien dans les 3 prochains mois.</span>'}</section>
-      ${plans.length ? `<section class="card col" style="gap:10px" aria-label="Tâches en retard"><div class="top"><b>${pend.length} tâche(s) en retard</b><span class="muted small ml">Choisis quoi faire pour chacune</span></div>
+      ${plans.length ? `<section class="card col" style="gap:10px" aria-label="Tâches en retard"><div class="top"><b>${pend.length} tâche(s) en retard</b><span class="muted small ml">Choisis quoi faire pour chacune</span></div>${isPlus() ? '<button class="btn sm light" data-act="reorg">✦ Réorganise ma semaine en un clic</button>' : ''}
         ${plans.map(({ t, rest, s }) => `<div class="odue"><label class="chk" style="align-items:flex-start;gap:10px"><input type="checkbox" class="check" data-act="osel" data-id="${t.id}" ${OUNSEL.has(t.id) ? '' : 'checked'} aria-label="Sélectionner ${esc(t.title)}"><span style="min-width:0"><b>${esc(t.title)}</b><span class="muted small" style="display:block">Prévue ${dayLabel(t.date).toLowerCase()} · reste ${dur(rest)}${progress(t) > 0 ? ` · ${Math.round(progress(t) * 100)} % fait` : ''}</span><span class="small ${s ? 'link' : 'muted'}" style="display:block">${s ? `Proposé : ${dayLabel(s.k).toLowerCase()} à ${hm(s.s)}` : 'Aucun créneau libre sur 7 jours'}</span></span></label>
           <div class="oacts"><button class="btn sm pri" data-act="oreport" data-id="${t.id}">Reporter…</button><button class="btn sm" data-act="odone" data-id="${t.id}">✓ Faite</button><button class="btn sm" data-act="oskip" data-id="${t.id}">Ignorer</button><button class="btn sm" data-act="odel" data-id="${t.id}">Supprimer</button></div></div>`).join('')}
         ${pend.length > 1 ? `<div class="row" style="gap:8px"><button class="btn light" style="flex:1" data-act="oreportsel">Reporter la sélection (${pend.filter(t => !OUNSEL.has(t.id)).length})</button><button class="btn" style="flex:1" data-act="oskipsel">Ignorer la sélection</button></div>` : ''}</section>` : ''}
@@ -570,7 +571,7 @@ function vSemaine() {
   const dayHead = (d, k) => { const ts = timed(k).filter(t => catOf(t.cat).show), done = ts.filter(t => t.status === 'faite').length, rest = ts.filter(t => !isPast(t)).reduce((a, t) => a + t.dur, 0);
     return `<button class="whead2 ${k === T0 ? 'today' : ''}" data-act="goday" data-k="${k}" aria-label="${cap(JOURSL[d.getDay()])} ${d.getDate()} : ${rest ? 'reste ' + dur(rest) : 'rien à faire'}"><span class="top" style="flex-wrap:nowrap;gap:4px"><b>${cap(JOURS[d.getDay()])} ${d.getDate()}</b><span class="ml small">${rest ? 'reste ' + dur(rest) : ts.length ? 'terminé' : ''}</span></span><span class="wprog"><i style="width:${ts.length ? Math.round(done / ts.length * 100) : 0}%"></i></span></button>`; };
   return `<div class="top"><button class="ibtn" aria-label="Semaine précédente" data-act="week" data-d="-1">‹</button><h1>Du ${days[0].getDate()} ${MC[days[0].getMonth()]} au ${days[6].getDate()} ${MC[days[6].getMonth()]}</h1><button class="ibtn" aria-label="Semaine suivante" data-act="week" data-d="1">›</button>${S.weekOff ? '<button class="btn sm" data-act="thisweek">Cette semaine</button>' : ''}
-    <span class="row muted small hideM ml" style="gap:12px">${S.cats.filter(c => tot[c.id]).map(c => `<span style="display:flex;gap:5px;align-items:center"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} ${dur(tot[c.id])}</span>`).join('')}</span><button class="btn pri" data-act="add">${tr('add')}</button></div>
+    <span class="row muted small hideM ml" style="gap:12px">${S.cats.filter(c => tot[c.id]).map(c => `<span style="display:flex;gap:5px;align-items:center"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} ${dur(tot[c.id])}</span>`).join('')}</span>${!S.weekOff ? `<button class="btn" data-act="reorg" title="Replace les tâches en retard, trop serrées ou qui se chevauchent">✦ Réorganise ma semaine${isPlus() ? '' : ' ' + PLUSB}</button>` : ''}<button class="btn pri" data-act="add">${tr('add')}</button></div>
   <section class="card wk-grid" style="overflow-x:auto">
   ${L.length ? `<div class="allday"><div class="muted small" style="grid-column:1;grid-row:1 / ${L.length + 1};align-self:center">Périodes</div>${L.map(([t, o], r) => { const segs = []; o.days.forEach(i => { const l = segs[segs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else segs.push([i, i]); }); return segs.map(([a, b]) => `<div class="adbar" title="${esc(t)}" style="grid-row:${r + 1};grid-column:${a + 2} / ${b + 3};border-color:${o.c};background:color-mix(in srgb, ${o.c} 10%, var(--surf))">${esc(t)}</div>`).join(''); }).join('')}</div>` : ''}
   <div class="week"><div style="position:relative;margin-top:46px">${hrs.join('')}${zap.join('')}</div>
@@ -654,7 +655,7 @@ function vPartage() {
 }
 const remLabel = m => m % 1440 === 0 ? (m === 1440 ? 'la veille' : m / 1440 + ' jours avant') : m >= 60 && m % 60 === 0 ? m / 60 + ' h avant' : m >= 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) + ' avant' : m + ' min avant';
 const REM_PRESETS = [5, 15, 30, 60, 180, 1440, 2880];
-const NTYPES = [['rappels', 'Rappels de mes tâches', 'Ceux que tu choisis pour chaque tâche (15 min, 1 h, la veille…)'], ['debut', 'Début d’une tâche', 'À l’heure prévue'], ['fin', 'Fin imminente', '5 minutes avant la fin d’une tâche ou du minuteur'], ['depart', 'Heure de départ', 'Quand il faut partir pour une tâche avec trajet'], ['matin', 'Résumé du matin', 'Le programme du jour, au lever'], ['retard', 'Tâches en retard', 'Un rappel à 18 h s’il reste des tâches à reporter'], ['anniv', 'Anniversaires', 'Selon le délai choisi plus bas'], ['foyer', 'Créneaux pris par mes proches', 'Quand un proche prend un nouveau créneau (tempo+)']];
+const NTYPES = [['rappels', 'Rappels de mes tâches', 'Ceux que tu choisis pour chaque tâche (15 min, 1 h, la veille…)'], ['debut', 'Début d’une tâche', 'À l’heure prévue'], ['fin', 'Fin imminente', '5 minutes avant la fin d’une tâche ou du minuteur'], ['depart', 'Heure de départ', 'Quand il faut partir pour une tâche avec trajet'], ['matin', 'Résumé du matin', 'Le programme du jour, au lever'], ['bilan', 'Bilan de la semaine', 'Le dimanche à 18 h, avec tempo+'], ['retard', 'Tâches en retard', 'Un rappel à 18 h s’il reste des tâches à reporter'], ['anniv', 'Anniversaires', 'Selon le délai choisi plus bas'], ['foyer', 'Créneaux pris par mes proches', 'Quand un proche prend un nouveau créneau (tempo+)']];
 const notifOn = k => (S.notif.types || {})[k] !== false;
 const REM = [{ v: '0', label: 'Aucun rappel' }, { v: '15', label: '15 min avant' }, { v: '60', label: '1 h avant' }, { v: '15,60', label: '1 h et 15 min avant' }, { v: '1440', label: 'La veille' }];
 function timeOptions(from, to, step) { const o = []; for (let m = from; m <= to; m += step) o.push({ v: m, label: hm(m) }); return o; }
@@ -667,7 +668,7 @@ function vReglages() {
     <div class="set"><span class="grow">Dicter une tâche<div class="muted small">Bouton micro ou touche V : « Dentiste jeudi 14 h, rappel la veille ».</div></span><button class="btn sm" data-act="voice">Essayer</button></div>
     <div class="set"><span class="grow">Aide, guide et questions fréquentes</span><a class="btn sm" href="${S.lang === 'en' ? '/en/faq' : '/faq'}">Ouvrir</a></div></section>
   <section class="card"><h2>Compte et données</h2>
-    ${S.user ? `<div class="set"><span class="av">${esc(S.user.name[0] || '?')}</span><div class="grow"><b>${esc(S.user.name)}</b><div class="muted small">${esc(S.user.email)} · synchronisé</div></div><button class="btn sm" data-act="logout">Se déconnecter</button></div><div class="set"><span class="grow">${isPlus() ? 'Ton offre : <b>tempo+</b>' : 'Ton offre : Gratuit'}<div class="muted small">${isPlus() ? 'Agenda commun, tâches communes et lien d’abonnement activés.' : 'Agenda commun, tâches communes, lien d’abonnement…'}</div></span><a class="btn sm ${isPlus() ? '' : 'pri'}" href="#offres">${isPlus() ? 'Voir les offres' : 'Passer à tempo+'}</a></div>`
+    ${S.user ? `<div class="set"><span class="av">${esc(S.user.name[0] || '?')}</span><div class="grow"><b>${esc(S.user.name)}</b><div class="muted small">${esc(S.user.email)} · synchronisé</div></div><button class="btn sm" data-act="logout">Se déconnecter</button></div><div class="set"><span class="grow">${isPlus() ? `Ton offre : <b>${SUBN[S.user.sub && S.user.sub.kind] || 'tempo+'}</b>` : 'Ton offre : Gratuit'}<div class="muted small">${isPlus() ? subDetail() : 'Synchro Google et Outlook, trafic en direct, agenda commun…'}</div></span>${S.user.sub && S.user.sub.manage ? '<button class="btn sm" data-act="portal">Gérer mon abonnement</button>' : `<a class="btn sm ${isPlus() ? '' : 'pri'}" href="#offres">${isPlus() ? 'Voir les offres' : 'Passer à tempo+'}</a>`}</div>`
       : `<div class="set"><span class="grow ink2">${API.ok ? 'Tu utilises Tempo sans compte : tes données restent sur cet appareil.' : 'Mode local : tes données restent sur cet appareil. Les comptes arrivent quand le serveur est branché.'}</span>${API.ok ? '<button class="btn sm pri" data-act="login">Créer un compte</button>' : ''}</div>`}
     <div class="set"><span class="grow">Sauvegarde complète (.json)</span><button class="btn sm" data-act="exportjson">Télécharger</button><label class="btn sm" style="cursor:pointer">Restaurer<input type="file" accept="application/json,.json" data-act="importjson" class="sr"></label></div>
     <div class="set"><span class="grow">Exporter mon planning (.ics)</span><button class="btn sm" data-act="ics">Télécharger</button></div>
@@ -683,6 +684,9 @@ function vReglages() {
     <div class="set"><span class="grow">Langue</span><div style="width:200px">${sel('lang', S.lang, [{ v: 'fr', label: 'Français' }, { v: 'en', label: 'English' }], v => { S.lang = v; save(true); location.reload(); })}</div></div></section>
   <section class="card"><div class="top"><h2>Catégories</h2><button class="btn sm ml" data-act="newcat">+ Catégorie</button></div>${S.cats.map(c => `<div class="set"><span class="dot" style="background:${c.color};width:22px;height:22px;border-radius:7px"></span><span class="grow">${esc(c.name)}</span><button class="btn sm" data-act="editcat" data-id="${c.id}">Modifier</button></div>`).join('')}</section>
   ${bookCard()}
+  ${syncCard()}
+  ${mailCard()}
+  ${trafficCard()}
   <section class="card"><h2>Mon rythme et mes rappels</h2>
     <div class="set"><span class="grow">Lever</span><div style="width:130px">${sel('wake', S.rhythm.wake, timeOptions(300, 660, 15), v => { S.rhythm.wake = +v; save(); render(); })}</div></div>
     <div class="set"><span class="grow">Coucher</span><div style="width:130px">${sel('bed', S.rhythm.bed, timeOptions(1200, 1440, 15).map(o => ({ ...o, label: o.v === 1440 ? '00:00' : o.label })), v => { S.rhythm.bed = +v; save(); render(); })}</div></div>
@@ -902,6 +906,7 @@ function renderModal() {
   else if (M.kind === 'book') h = bookModal();
   else if (M.kind === 'group') h = groupModal();
   else if (M.kind === 'report') h = reportModal();
+  else if (M.kind === 'reorg') h = reorgModal();
   else if (M.kind === 'cat') {
     const c = M.id ? catOf(M.id) : { name: '' }; M.color = M.color || c.color || freeColors()[0] || PALETTE[0];
     h = `<form class="modal" data-form="cat"><div class="top"><h2>${M.id ? 'Modifier la catégorie' : 'Nouvelle catégorie'}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Nom<input class="inp" name="name" maxlength="40" value="${esc(M.name ?? c.name)}" required autocomplete="off" data-live="cname"></label>
@@ -1005,13 +1010,13 @@ async function api(path, opts = {}) {
   return data;
 }
 async function detectApi() {
-  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.google = !!me.google; API.ok = me.mail !== false || API.google || !!me.user; if (me.user) { if (DEMO) return; S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email, plus: !!me.user.plus }; await pullState(); fetchInbox(); loadPeople(); } else S.user = null; }
+  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.google = !!me.google; API.mail = !!me.mail; API.pay = !!me.pay; API.traffic = !!me.traffic; API.ok = me.mail !== false || API.google || !!me.user; if (me.user) { if (DEMO) return; S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email, plus: !!me.user.plus, sub: me.user.sub || null }; await pullState(); if (me.user.prefs) S.mailp = { at: me.user.prefs.daily_at, weekly: !!me.user.prefs.weekly }; fetchInbox(); loadPeople(); loadSync().then(() => { syncRun(false); if (view() === 'reglages') render(); }); } else S.user = null; }
   catch (e) { API.ok = e.status > 0 && e.status !== 503; }
 }
 const syncable = () => { const o = { ...S }; delete o.run; delete o.sel; delete o.user; return o; };
 async function pushState() {
   if (!API.ok || !S.user) return;
-  try { await api('/state', { method: 'PUT', body: JSON.stringify({ data: syncable(), updatedAt: S.updatedAt, base: S.serverAt || 0 }) }).then(r => { S.serverAt = r.updatedAt; save(true); }); }
+  try { await api('/state', { method: 'PUT', body: JSON.stringify({ data: syncable(), updatedAt: S.updatedAt, base: S.serverAt || 0 }) }).then(r => { S.serverAt = r.updatedAt; save(true); syncSoon(); }); }
   catch (e) { if (e.status === 409 && e.data && e.data.data) { applyServer(e.data); toast('Ton planning a été modifié sur un autre appareil : version la plus récente chargée.'); } }
 }
 function applyServer(r) { const keep = { run: S.run, sel: S.sel, user: S.user }; S = Object.assign(blank(), r.data, keep, { serverAt: r.updatedAt }); save(true); render(); }
@@ -1105,6 +1110,7 @@ function peopleCard() {
   const L = PEO ? PEO.people : [];
   return `<section class="card col" style="gap:10px">${head}${L.length ? '' : pitch}
     ${L.map(p => `<div class="pp"><div class="set" style="border:0;padding:0"><span class="av" style="background:${pColor(p.id)};color:#0B0F14">${esc((p.name || '?')[0].toUpperCase())}</span><div class="grow"><b>${esc(p.name)}</b><div class="muted small">Je vois ${p.see ? SEE[p.see] : 'rien pour l’instant'}</div></div><button class="ibtn" data-act="pdel" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">✕</button></div>
+      ${PEO && PEO.seats && PEO.seats.max ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap"><span class="small ink2 grow">${p.seat ? 'Profite de ton tempo+' : 'Offrir tempo+ (' + (PEO.seats.max - PEO.seats.used) + ' place' + (PEO.seats.max - PEO.seats.used > 1 ? 's' : '') + ' libre' + (PEO.seats.max - PEO.seats.used > 1 ? 's' : '') + ')'}</span><button type="button" class="switch" style="margin-left:auto" role="switch" aria-checked="${!!p.seat}" data-act="seat" data-id="${esc(p.id)}" aria-label="Offrir tempo+ à ${esc(p.name)}" ${!p.seat && PEO.seats.used >= PEO.seats.max ? 'disabled' : ''}></button></div>` : ''}
       <div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap"><span class="small ink2" style="flex:none">Il ou elle voit</span><div style="flex:1;min-width:0">${sel('give' + p.id, p.give, LEVELS, v => setGive(p.id, v, p.giveCats))}</div></div>
       ${p.give === 'cats' ? `<div class="chips" role="group" aria-label="Catégories visibles">${S.cats.map(c => `<button type="button" data-act="pcat" data-id="${esc(p.id)}" data-c="${c.id}" aria-pressed="${p.giveCats.includes(c.id)}"><span class="dot" style="background:${c.color};margin-right:6px"></span>${esc(c.name)}</button>`).join('')}</div>` : ''}</div>`).join('')}
     ${isPlus() ? `<form data-form="pinvite" class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:10px"><b class="small">Inviter un proche</b><div class="row" style="gap:8px">${PEO && PEO.groups.length ? `<div style="flex:1 1 150px">${sel('invgrp', INVG || '', [{ v: '', label: 'Sans groupe' }, ...PEO.groups.map(g => ({ v: g.id, label: 'Dans « ' + g.name + ' »' }))], v => { INVG = v; })}</div>` : ''}<input class="inp" name="email" type="email" maxlength="200" placeholder="E-mail (facultatif)" aria-label="E-mail du proche" style="flex:2 1 180px"><button class="btn pri">Inviter</button></div><span class="muted small">Tu reçois aussi un lien à envoyer par SMS ou WhatsApp, valable 7 jours. Ton proche peut garder un compte gratuit.</span></form>`
@@ -1135,16 +1141,19 @@ const joinForm = () => `<form data-form="gjoin" class="row" style="gap:8px;flex-
 let OFFM = false;
 const PLANS = [
   { v: 'free', n: 'Gratuit', y: 0, m: 0, sub: 'pour toujours', f: ['Planning intelligent et suggestions', 'Dictée vocale et notifications', 'Lieux et personnes, mémoire', 'Synchro sur 2 appareils'] },
-  { v: 'solo', n: 'Solo', y: 39.99, m: 3.99, f: ['Tout le gratuit, sur tous tes appareils', 'Lien d’abonnement Google, Apple, Outlook', 'Statistiques sur 12 mois, thèmes en plus', 'Synchro Google et Outlook (bientôt)'] },
+  { v: 'solo', n: 'Solo', y: 39.99, m: 3.99, f: ['Tout le gratuit, sur tous tes appareils', 'Synchro Google Agenda et Outlook, dans les deux sens', 'Trafic en temps réel et alerte « pars maintenant »', 'Réorganise ma semaine en un clic', 'Résumé du matin et bilan de la semaine par e-mail', 'Lien d’abonnement, statistiques sur 12 mois'] },
   { v: 'duo', n: 'Duo', y: 64.99, m: 6.49, per: 2, best: true, f: ['Tout Solo, pour 2 comptes', 'Agenda commun, une ligne par personne', 'Tâches communes avec créneaux suggérés', 'Alerte « créneau pris par… »'] },
-  { v: 'famille', n: 'Famille', y: 99.99, m: 9.99, per: 6, f: ['Tout Duo, jusqu’à 6 comptes', 'Groupes illimités : couple, famille, amis', 'Trajets en temps réel (bientôt)'] }];
+  { v: 'famille', n: 'Famille', y: 99.99, m: 9.99, per: 6, f: ['Tout Duo, jusqu’à 6 comptes', 'Groupes : couple, famille, amis', 'Chacun garde son planning privé'] }];
 const eur = v => v.toFixed(2).replace('.', ',') + ' €';
 function vOffres() {
   const cur = isPlus() ? 'plus' : 'free';
-  return `<div class="top"><h1>${tr('offres')}</h1></div><p class="ink2" style="margin:-6px 0 14px;max-width:640px">Le planning reste gratuit. tempo+ ajoute le partage avec tes proches, l’agenda commun et la synchro avec tes autres agendas.</p>
+  const sub = S.user && S.user.sub;
+  return `<div class="top"><h1>${tr('offres')}</h1></div><p class="ink2" style="margin:-6px 0 14px;max-width:640px">Le planning reste gratuit. tempo+ ajoute la synchro avec tes agendas, le trafic en direct, les résumés par e-mail, et le partage avec tes proches.</p>
+  ${isPlus() ? `<section class="card top" style="margin-bottom:14px;border-color:var(--accInk)"><span>Ton offre actuelle : <b>${subLine()}</b></span>${sub && sub.manage ? '<button class="btn sm ml" data-act="portal">Gérer ou résilier</button>' : ''}</section>` : ''}
+  ${!sub || sub.source !== 'stripe' ? promoBox() : ''}
   <div class="seg offseg" role="group" aria-label="Facturation"><button type="button" data-act="offm" data-v="y" aria-pressed="${!OFFM}">Annuel · 2 mois offerts</button><button type="button" data-act="offm" data-v="m" aria-pressed="${OFFM}">Mensuel</button></div>
-  <div class="offers">${PLANS.map(p => { const price = OFFM ? p.m : p.y, mo = OFFM ? p.m : p.y / 12; return `<section class="card offer${p.best ? ' best' : ''}">${p.best ? '<span class="obadge">Le plus choisi</span>' : ''}<h2>${p.n}</h2><div class="oprice">${p.v === 'free' ? '0 €' : eur(price)}<small>${p.v === 'free' ? p.sub : (OFFM ? '/ mois' : '/ an') + (p.per ? ' pour ' + (p.per === 2 ? '2' : 'jusqu’à 6') : '') + (OFFM ? '' : ', soit ' + eur(mo) + '/mois')}</small></div><ul>${p.f.map(x => `<li>${x}</li>`).join('')}</ul>${p.v === 'free' ? `<span class="btn" style="opacity:.7;pointer-events:none">${cur === 'free' ? 'Offre actuelle' : 'Inclus'}</span>` : `<button class="btn ${p.best ? 'pri' : ''}" data-act="offpick" data-v="${p.v}">${cur === 'plus' ? 'Changer pour ' + p.n : 'Choisir ' + p.n}</button>`}</section>`; }).join('')}</div>
-  <p class="muted small" style="margin-top:14px">Équipe : 3,49 € par personne et par mois, à partir de 3 personnes. Paiement sécurisé par Stripe, résiliable en un clic. Tes proches invités peuvent garder un compte gratuit.</p>`;
+  <div class="offers">${PLANS.map(p => { const price = promoPrice(OFFM ? p.m : p.y), mo = OFFM ? price : price / 12, was = PROMO && PROMO.kind === 'percent' && p.v !== 'free' ? `<s class="muted small" style="margin-right:6px">${eur(OFFM ? p.m : p.y)}</s>` : ''; return `<section class="card offer${p.best ? ' best' : ''}">${p.best ? '<span class="obadge">Le plus choisi</span>' : ''}<h2>${p.n}</h2><div class="oprice">${was}${p.v === 'free' ? '0 €' : eur(price)}<small>${p.v === 'free' ? p.sub : (OFFM ? '/ mois' : '/ an') + (p.per ? ' pour ' + (p.per === 2 ? '2' : 'jusqu’à 6') : '') + (OFFM ? '' : ', soit ' + eur(mo) + '/mois')}</small></div><ul>${p.f.map(x => `<li>${x}</li>`).join('')}</ul>${p.v === 'free' ? `<span class="btn" style="opacity:.7;pointer-events:none">${cur === 'free' ? 'Offre actuelle' : 'Inclus'}</span>` : `<button class="btn ${p.best ? 'pri' : ''}" data-act="offpick" data-v="${p.v}">${cur === 'plus' ? (sub && sub.kind === p.v ? 'Ton offre' : 'Changer pour ' + p.n) : 'Choisir ' + p.n}</button>`}</section>`; }).join('')}</div>
+  <p class="muted small" style="margin-top:14px">Équipe : 3,49 € par personne et par mois, à partir de 3 personnes. Paiement sécurisé par Stripe, résiliable en un clic. Avec Duo ou Famille, tu offres tempo+ à tes proches depuis Partage.</p>`;
 }
 
 // ---------------------------------------------------------------- agenda commun : une ligne par personne
@@ -1234,10 +1243,11 @@ function checkReminders() {
   for (const t of todayT) {
     if (notifOn('debut') && nm >= t.start && nm < t.start + 3) once('deb|' + t.id + '|' + T, () => fireNotif('C’est l’heure : ' + t.title, `${hm(t.start)} → ${hm(t.start + t.dur)}`, 'deb' + t.id));
     if (notifOn('fin') && t.dur >= 15 && nm >= t.start + t.dur - 5 && nm < t.start + t.dur - 2) once('fin|' + t.id + '|' + T, () => fireNotif(t.title + ' se termine bientôt', 'Fin prévue à ' + hm(t.start + t.dur), 'fin' + t.id));
-    if (notifOn('depart') && t.trajet && nm >= t.start - t.trajet && nm < t.start - t.trajet + 3) once('dep|' + t.id + '|' + T, () => fireNotif('Pars maintenant : ' + t.title, `${t.lieu || ''} · ${t.trajet} min de trajet`, 'dep' + t.id, t.lieu ? t : null));
+    if (notifOn('depart') && trj(t) && nm >= t.start - trj(t) && nm < t.start - trj(t) + 3) once('dep|' + t.id + '|' + T, () => fireNotif('Pars maintenant : ' + t.title, `${t.lieu || ''} · ${trj(t)} min de trajet${liveOf(t) ? ' avec le trafic actuel' : ''}`, 'dep' + t.id, t.lieu ? t : null));
   }
   if (notifOn('fin') && S.run && !S.run.paused) { const rt = findTask(S.run.id), sq = rt && seqOf(rt); if (sq) { const a = seqAt(sq, rt.dur, elapsed() / 60000); if (a.g && a.j > 0) once('seq|' + rt.id + '|' + S.run.since + '|' + a.j, () => fireNotif(a.g.k === 'w' ? 'Au travail : bloc ' + (a.g.i + 1) : a.g.k === 'L' ? 'Longue pause : ' + a.g.d + ' min' : 'Pause : ' + a.g.d + ' min', rt.title, 'seq')); } }
   if (notifOn('fin') && S.run && !S.run.paused) { const rt = findTask(S.run.id); if (rt) { const left = rt.dur * 60 - elapsed() / 1000; if (left <= 300 && left > 120) once('runfin|' + rt.id + '|' + T, () => fireNotif('Encore 5 minutes', rt.title, 'runfin')); } }
+  if (isPlus() && notifOn('bilan') && parseKey(T).getDay() === 0 && nm >= 1080 && nm < 1320) { const b = bilanWeek(); if (b) once('bilan|' + T, () => fireNotif('Ton bilan de la semaine', `${b.done}/${b.planned} tâches faites · ${dur(b.mins)} de travail${b.late ? ' · ' + b.late + ' en retard' : ''}`, 'bilan')); }
   if (notifOn('matin') && nm >= WAKE() + 15 && nm < WAKE() + 120) once('matin|' + T, () => { const n = todayT.length; fireNotif('Ta journée', n ? `${n} tâche(s) · première à ${hm(todayT[0].start)}${allDayOn(T).length ? ' · ' + allDayOn(T).map(x => x.title).join(', ') : ''}` : 'Rien de prévu : journée libre', 'matin'); });
   if (notifOn('retard') && nm >= 1080 && nm < 1260) { const p = pending(); if (p.length) once('retard|' + T, () => fireNotif(p.length + ' tâche(s) en retard', 'Ouvre Tempo pour les reporter en un clic', 'retard')); }
   if (notifOn('anniv') && nm >= 540 && !S.notified['bday|' + T]) { S.notified['bday|' + T] = T; changed = true; const k = key(addDays(now, S.notif.birthdays || 0)); S.events.filter(e => e.type === 'anniv' && e.date.slice(5) === k.slice(5)).forEach(e => fireNotif(e.title, S.notif.birthdays ? `dans ${S.notif.birthdays} jour(s)` : 'aujourd’hui', 'bday' + e.id)); }
@@ -1461,6 +1471,9 @@ async function handleLinkHash() {
     } catch (e) { toast(e.status === 404 ? 'Cette invitation n’existe plus' : 'Invitation indisponible pour le moment'); }
     history.replaceState(null, '', '#dashboard'); return true;
   }
+  m = h.match(/^agendas=(google|outlook|erreur)$/);
+  if (m) { history.replaceState(null, '', '#reglages'); await loadSync(); render(); toast(m[1] === 'erreur' ? 'Connexion à l’agenda annulée ou refusée' : (m[1] === 'google' ? 'Google Agenda' : 'Outlook') + ' connecté : première synchro en cours…'); if (m[1] !== 'erreur') syncRun(true); return true; }
+  if (h === 'bienvenue-plus') { history.replaceState(null, '', '#reglages'); await plusWelcome(); return true; }
   m = h.match(/^partage=([A-Za-z0-9_-]{16,80})$/);
   if (m) { try { SHARED = (await api('/shared/' + m[1])); SHARED.token = m[1]; } catch (e) { SHARED = { error: e.status === 404 ? 'Ce partage a été arrêté ou n’existe pas.' : 'Partage indisponible pour le moment.' }; } render(); return true; }
   m = h.match(/^rejoindre=([A-Za-z0-9]{8})$/);
@@ -1713,8 +1726,23 @@ document.addEventListener('click', e => {
     case 'mwith': { const v = el.dataset.v; if (v.startsWith('g:')) { const g = PEO.groups.find(x => x.id === v.slice(2)), ids = g ? g.members.filter(x => PEO.people.some(p => p.id === x && p.see)) : []; const all = ids.length && ids.every(x => M.with.includes(x)); M.with = all ? M.with.filter(x => !ids.includes(x)) : [...new Set([...M.with, ...ids])]; } else M.with = M.with.includes(v) ? M.with.filter(x => x !== v) : [...M.with, v]; M.pick = 0; renderModal(); return; }
     case 'mbig': { PLACE = M; PLACE.from = location.hash || '#dashboard'; CV = { mode: 'day', k: M.mday || TODAY(), grp: CV.grp }; M = null; renderModal(); if (location.hash === '#commun') render(); else location.hash = 'commun'; return; }
     case 'upgrade': location.hash = 'offres'; return;
+    case 'reorg': openReorg(); return;
+    case 'rotog': M.plan[+el.dataset.i].on = el.checked; renderModal(); return;
+    case 'roapply': reorgApply(); return;
+    case 'bilanok': S.bilanSeen = el.dataset.k; save(); render(); return;
+    case 'syncon': api('/sync/' + el.dataset.p + '/connect', { method: 'POST', body: '{}' }).then(r => { location.href = r.url; }).catch(e => toast(e.message || 'Connexion impossible')); return;
+    case 'syncnow': syncRun(true); return;
+    case 'syncoff': confirmBox('Déconnecter cet agenda ?', 'Les rendez-vous importés disparaissent de Tempo. Ce que Tempo a déjà envoyé reste dans ton agenda.', [{ label: 'Annuler' }, { label: 'Déconnecter', pri: true, fn: async () => { try { await api('/sync/' + el.dataset.p, { method: 'DELETE' }); await pullState(); await loadSync(); render(); toast('Agenda déconnecté'); } catch (e) { toast(e.message || 'Impossible pour le moment'); } } }]); return;
+    case 'mailday': S.mailp = { ...(S.mailp || {}), at: S.mailp && S.mailp.at != null ? null : 450 }; save(); pushMailp(); render(); return;
+    case 'mailweek': S.mailp = { ...(S.mailp || {}), weekly: !(S.mailp && S.mailp.weekly) }; save(); pushMailp(); render(); return;
+    case 'mailtest': api('/mail/test', { method: 'POST', body: '{}' }).then(() => toast('Exemple envoyé à ' + S.user.email)).catch(e => toast(e.message || 'Envoi impossible')); return;
+    case 'geoon': S.geoOn = !S.geoOn; save(); render(); if (S.geoOn && navigator.geolocation) navigator.geolocation.getCurrentPosition(() => trafficTick(), () => { S.geoOn = false; save(); render(); toast('Position refusée : choisis plutôt un lieu de départ'); }); return;
+    case 'promooff': PROMO = null; render(); return;
+    case 'promoact': if (!S.user) { toast('Crée d’abord ton compte gratuit'); return; } api('/checkout', { method: 'POST', body: JSON.stringify({ code: PROMO.code, plan: PROMO.plan }) }).then(r => plusWelcome(`${SUBN[r.kind] || 'tempo+'} activé jusqu’au ${dateFr(r.until)} !`)).catch(e => toast(e.message || 'Code refusé')); return;
+    case 'portal': openPortal(); return;
+    case 'seat': { const id = el.dataset.id, p = PEO && PEO.people.find(x => x.id === id); if (!p) return; const on = !p.seat; api(on ? '/seats' : '/seats/' + id, on ? { method: 'POST', body: JSON.stringify({ user: id }) } : { method: 'DELETE' }).then(() => { p.seat = on; PEO.seats.used += on ? 1 : -1; render(); toast(on ? `${p.name} profite maintenant de tempo+` : `${p.name} repasse à l’offre gratuite`); }).catch(e => toast(e.message)); return; }
     case 'offm': OFFM = el.dataset.v === 'm'; render(); return;
-    case 'offpick': api('/checkout', { method: 'POST', body: JSON.stringify({ plan: el.dataset.v, period: OFFM ? 'month' : 'year' }) }).then(r => { if (r.url) location.href = r.url; else { loadPeople(); toast('Bienvenue dans tempo+ !'); } }).catch(e => toast(e.status === 401 ? 'Crée d’abord ton compte gratuit' : e.message || 'Paiement indisponible pour le moment')); return;
+    case 'offpick': if (!S.user) { toast('Crée d’abord ton compte gratuit'); if (API.ok) { S.onboarded = false; AUTH = { step: 'start' }; renderAuth(); } return; } if (S.user.sub && S.user.sub.manage) { openPortal(); return; } api('/checkout', { method: 'POST', body: JSON.stringify({ plan: el.dataset.v, period: OFFM ? 'month' : 'year', code: PROMO && PROMO.kind === 'percent' ? PROMO.code : undefined }) }).then(r => { if (r.url) location.href = r.url; else plusWelcome(); }).catch(e => toast(e.status === 401 ? 'Crée d’abord ton compte gratuit' : e.message || 'Paiement indisponible pour le moment')); return;
     case 'calnew': api('/cal', { method: 'POST', body: '{}' }).then(r => { S.calUrl = r.url; save(); render(); toast('Lien créé : ajoute-le à ton agenda'); }).catch(e => toast(e.message)); return;
     case 'calcopy': if (navigator.clipboard) navigator.clipboard.writeText(S.calUrl).then(() => toast('Lien copié'), () => toast(S.calUrl)); return;
     case 'caloff': api('/cal', { method: 'DELETE' }).then(() => { S.calUrl = null; save(); render(); toast('Lien désactivé'); }).catch(e => toast(e.message)); return;
@@ -1862,6 +1890,7 @@ document.addEventListener('submit', async e => {
     if (M.back) { M = M.back; M.bookHint = b.name; if (b.trajet) M.trajet = b.trajet; renderModal(); } else { closeModal(); render(); }
     toast('« ' + name + ' » enregistré : tape « chez ' + name + ' » ou « ' + name + ' » dans une tâche'); return;
   }
+  if (kind === 'promo') { const code = String(f.code.value).trim().toUpperCase(); if (code.length < 4) { toast('Saisis ton code'); return; } if (!S.user) { toast('Crée d’abord ton compte gratuit, puis saisis ton code'); return; } try { const r = await api('/promo', { method: 'POST', body: JSON.stringify({ code }) }); PROMO = { code, ...r.promo }; render(); } catch (err) { toast(err.message || 'Code refusé'); } return; }
   if (kind === 'pinvite') { const email = f.email.value.trim(); try { const r = await api('/invite', { method: 'POST', body: JSON.stringify({ email, group: INVG || null }) }); if (navigator.clipboard) navigator.clipboard.writeText(r.link).catch(() => { }); confirmBox(email && r.mailed ? 'Invitation envoyée' : 'Lien d’invitation prêt', `${email && r.mailed ? 'Un e-mail est parti à ' + email + '. ' : ''}Le lien est copié. Envoie-le à ton proche par SMS ou WhatsApp : ${r.link} · Ou donne-lui le code ${r.code}, à saisir dans Partage › Mes proches. Valable 7 jours.`, [{ label: 'OK', pri: true }]); f.reset(); } catch (err) { toast(err.message || 'Invitation impossible'); } return; }
   if (kind === 'group') { const name = String(f.name.value).trim().slice(0, 40); if (!name) return; const body = { name, kind: M.gk }, mem = M.members.slice(), gid = M.id; closeModal(); try { const id = gid || (await api('/groups', { method: 'POST', body: JSON.stringify(body) })).id; await api('/groups/' + id, { method: 'PATCH', body: JSON.stringify({ name, members: mem }) }); await loadPeople(); toast('Groupe « ' + name + ' » enregistré'); } catch (err) { toast(err.message || 'Enregistrement impossible'); } return; }
   if (kind === 'gjoin') { const c = String(f.code.value).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 8) { toast('Le code contient 8 caractères'); return; } if (!S.user) { localStorage.setItem('tempo-join', c); S.onboarded = false; AUTH = { step: 'start' }; renderAuth(); return; } await joinCode(c); return; }
@@ -1898,6 +1927,177 @@ document.addEventListener('keydown', e => {
 document.addEventListener('pointermove', e => { const g = e.target.closest && e.target.closest('[data-tip]'); tipAt(e, g ? esc(g.dataset.tip) : null); }, { passive: true });
 let rzT, rzW = innerWidth; addEventListener('resize', () => { if (innerWidth === rzW) return; rzW = innerWidth; closePop(); clearTimeout(rzT); rzT = setTimeout(() => { if (view() === 'stats' && !M) render(); }, 200); });
 
+// ---------------------------------------------------------------- tempo+ (lot 4) : trafic, réorganisation, bilan, agendas, e-mails
+// Trafic en temps réel : avant chaque départ, la durée du trajet est recalculée avec le trafic (TomTom, via le serveur).
+const LIVE = {};
+const trj = t => { const l = LIVE[t.id]; return l && Date.now() - l.at < 20 * 60e3 ? l.min : (t.trajet || 0); };
+const liveOf = t => { const l = LIVE[t.id]; return l && Date.now() - l.at < 20 * 60e3 ? l : null; };
+const homeGeo = () => { const b = (S.book || []).find(x => x.id === S.home); return b && b.geo ? b.geo : null; };
+const myPos = () => new Promise(res => { if (!S.geoOn || !navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => res([p.coords.latitude, p.coords.longitude]), () => res(null), { maximumAge: 10 * 60e3, timeout: 8000 }); });
+async function trafficTick() {
+  if (!isPlus() || !API.traffic || document.hidden) return;
+  const T = TODAY(), nm = nowMin();
+  const due = timed(T).filter(t => t.geo && isFinite(t.geo[0]) && t.status === 'prevue' && t.start - (t.trajet || 15) - nm < 180 && t.start - nm > -5 && !(LIVE[t.id] && Date.now() - LIVE[t.id].at < 8 * 60e3)).slice(0, 3);
+  if (!due.length) return;
+  const from = (await myPos()) || homeGeo(); if (!from) return;
+  let changed = false;
+  for (const t of due) {
+    try {
+      const r = await api(`/route?from=${(+from[0]).toFixed(5)},${(+from[1]).toFixed(5)}&to=${(+t.geo[0]).toFixed(5)},${(+t.geo[1]).toFixed(5)}`);
+      LIVE[t.id] = { min: r.min, delay: r.delay, at: Date.now() }; changed = true;
+      const id = 'traf|' + t.id + '|' + T;
+      if (notifOn('depart') && t.trajet && r.min >= t.trajet + 5 && !S.notified[id]) { S.notified[id] = T; save(true); fireNotif(`Trafic chargé : pars à ${hm(t.start - r.min)}`, `${t.title} · ${r.min} min de trajet au lieu de ${t.trajet}`, id); }
+    } catch (e) { if (e.status === 503 || e.status === 402) return; }
+  }
+  if (changed && ['dashboard', 'journee'].includes(view()) && !M) render();
+}
+const trafTxt = t => { const l = liveOf(t); return l ? ` <span class="small ${l.delay >= 5 ? '' : 'muted'}" style="${l.delay >= 5 ? 'color:#FB923C' : ''}">· trafic en direct${l.delay >= 5 ? ' +' + l.delay + ' min' : ', fluide'}</span>` : ''; };
+
+// Réorganise ma semaine : replace les tâches en retard, celles des journées trop chargées et celles qui se chevauchent.
+function reorgPlan() {
+  const T = TODAY(), nm = nowMin(), dow = (parseKey(T).getDay() + 6) % 7, n = Math.max(3, 7 - dow), ks = [...Array(n)].map((_, i) => key(addDays(parseKey(T), i)));
+  const real = id => S.tasks.find(x => x.id === id && !x.rec && !(x.endDate && x.endDate > x.date) && !x.allDay && x.movable && x.status !== 'faite' && !x.ext);
+  const cand = new Map();
+  pending().forEach(t => { if (real(t.id)) cand.set(t.id, 'en retard'); });
+  timed(T).forEach(t => { if (real(t.id) && t.status === 'prevue' && t.start + t.dur <= nm) cand.set(t.id, 'pas faite tout à l’heure'); });
+  const cap = Math.max(60, BED() - WAKE() - 150);
+  for (const k of ks) {
+    let l = load(k); if (l <= 0.9) continue;
+    const mov = timed(k).filter(t => real(t.id) && t.status === 'prevue' && !cand.has(t.id) && (k > T || t.start > nm)).sort((a, b) => (a.importance || 2) - (b.importance || 2) || b.dur - a.dur);
+    while (l > 0.85 && mov.length) { const t = mov.shift(); cand.set(t.id, 'journée trop chargée'); l -= (t.dur + (t.trajet || 0)) / cap; }
+  }
+  for (const k of ks) { const ts = timed(k).filter(t => t.status === 'prevue'); ts.forEach((a, i) => ts.slice(i + 1).forEach(b => { if (b.start < a.start + a.dur && real(b.id) && !cand.has(b.id) && (k > T || b.start > nm)) cand.set(b.id, 'chevauche « ' + a.title + ' »'); })); }
+  if (!cand.size) return [];
+  const list = [...cand.keys()].map(real).filter(Boolean).sort((a, b) => (b.importance || 2) - (a.importance || 2) || b.dur - a.dur);
+  const saved = list.map(t => ({ t, d: t.date, s: t.start, du: t.dur }));
+  list.forEach(t => { t.date = '0000-00-00'; });
+  const plan = [];
+  try {
+    for (const t of list) {
+      const o = saved.find(x => x.t === t), rest = o.d < T ? restOf(Object.assign({}, t, { dur: o.du })) : o.du, s = suggest(rest, t.energy, t.id, n, t.importance)[0];
+      if (s && !(s.k === o.d && s.s === o.s)) { t.date = s.k; t.start = s.s; t.dur = rest; plan.push({ id: t.id, title: t.title, fk: o.d, fs: o.s, k: s.k, s: s.s, d: rest, why: cand.get(t.id), on: true }); }
+      else { t.date = o.d; t.start = o.s; }
+    }
+  } finally { saved.forEach(({ t, d, s, du }) => { t.date = d; t.start = s; t.dur = du; }); }
+  return plan.sort((a, b) => (a.k + pad(Math.floor(a.s / 60)) + pad(a.s % 60)).localeCompare(b.k + pad(Math.floor(b.s / 60)) + pad(b.s % 60)));
+}
+function openReorg() {
+  if (!isPlus()) { location.hash = 'offres'; toast('« Réorganise ma semaine » fait partie de tempo+'); return; }
+  const plan = reorgPlan();
+  if (!plan.length) { toast('Ta semaine est déjà bien organisée : rien à déplacer'); return; }
+  M = { kind: 'reorg', plan }; renderModal();
+}
+function reorgModal() {
+  const P = M.plan, on = P.filter(x => x.on).length;
+  return `<div class="modal" aria-label="Réorganise ma semaine"><div class="top"><h2>Réorganise ma semaine</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
+    <p class="muted small" style="margin:0">Tempo replace ${P.length} tâche${P.length > 1 ? 's' : ''} sur tes meilleurs créneaux, sans toucher à ce qui est fixe ni aux repas. Décoche ce que tu veux garder tel quel.</p>
+    <div class="col" style="gap:8px;max-height:52vh;overflow:auto">${P.map((x, i) => `<label class="chk rorg" style="align-items:flex-start;gap:10px"><input type="checkbox" class="check" data-act="rotog" data-i="${i}" ${x.on ? 'checked' : ''}><span style="min-width:0"><b>${esc(x.title)}</b><span class="muted small" style="display:block">${x.fk < TODAY() ? 'En retard (' + dayLabel(x.fk).toLowerCase() + ')' : dayLabel(x.fk) + ' ' + hm(x.fs)} → <b class="link">${dayLabel(x.k)} ${hm(x.s)}</b> · ${dur(x.d)}</span><span class="small muted" style="display:block">${esc(x.why)}</span></span></label>`).join('')}</div>
+    <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button type="button" class="btn pri" data-act="roapply" ${on ? '' : 'disabled'}>Appliquer (${on})</button></div></div>`;
+}
+function reorgApply() {
+  const P = M.plan.filter(x => x.on);
+  P.forEach(x => { const m = mut(x.id); if (!m) return; if (m.date < TODAY()) m.subs = m.subs.filter(s => !s.done); m.date = x.k; m.start = x.s; m.dur = x.d; m.status = 'prevue'; });
+  closeModal(); save(); render(); toast(`${P.length} tâche${P.length > 1 ? 's' : ''} replacée${P.length > 1 ? 's' : ''} sur ta semaine`);
+}
+
+// Bilan automatique de la semaine (dimanche soir et lundi)
+function bilanWeek() {
+  const T = TODAY(), d = parseKey(T), dow = (d.getDay() + 6) % 7, nm = nowMin();
+  if (!(dow === 6 && nm >= 1020) && dow !== 0) return null;
+  const mon = key(addDays(d, dow === 6 ? -6 : -7)), ks = [...Array(7)].map((_, i) => key(addDays(parseKey(mon), i)));
+  if (S.bilanSeen === mon) return null;
+  let planned = 0, done = 0, mins = 0; const by = {};
+  ks.forEach(k => timed(k).forEach(t => { if (t.occ) return; planned++; if (t.status === 'faite') { done++; mins += t.dur; by[t.cat] = (by[t.cat] || 0) + t.dur; } }));
+  if (!planned) return null;
+  const late = S.tasks.filter(t => !t.rec && t.movable && t.status !== 'faite' && t.date >= mon && t.date <= ks[6] && t.date < T).length;
+  return { mon, planned, done, mins, late, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3) };
+}
+function bilanBox() {
+  if (!isPlus()) return '';
+  const b = bilanWeek(); if (!b) return '';
+  const rate = Math.round(b.done / b.planned * 100), st = (v, l) => `<div class="bst"><b>${v}</b><span class="muted small">${l}</span></div>`;
+  return `<section class="card col bilanc" style="gap:10px" aria-label="Bilan de la semaine"><div class="top"><b>Bilan de ta semaine</b>${PLUSB}<button class="ibtn ml" data-act="bilanok" data-k="${b.mon}" aria-label="Masquer le bilan">✕</button></div>
+    <div class="bsts">${st(b.done + '/' + b.planned, 'tâches faites')}${st(rate + ' %', 'réussite')}${st(dur(b.mins), 'de travail')}</div>
+    ${b.top.length ? `<div class="small ink2">Ton temps : ${b.top.map(([c, m]) => `<span style="white-space:nowrap"><span class="dot" style="background:${catOf(c).color};margin-right:4px"></span>${esc(catOf(c).name)} ${dur(m)}</span>`).join(' · ')}</div>` : ''}
+    <div class="small ${b.late ? '' : 'ink2'}">${b.late ? `${b.late} tâche${b.late > 1 ? 's' : ''} pas encore faite${b.late > 1 ? 's' : ''}.` : 'Aucune tâche en retard, bravo.'}</div>
+    <div class="row" style="gap:8px">${b.late ? '<button class="btn sm pri" data-act="reorg">Réorganise ma semaine</button>' : ''}<a class="btn sm" href="#stats">Mes statistiques</a></div></section>`;
+}
+
+// Agendas connectés (synchro dans les deux sens), e-mails, trajets
+let SYNC = null, SYNCT = null;
+const syncOn = () => !!(isPlus() && SYNC && Object.values(SYNC).some(p => p.connected));
+async function loadSync() { if (!API.ok || !S.user || !isPlus() || DEMO) { SYNC = null; return; } try { SYNC = (await api('/sync')).providers; } catch (e) { SYNC = null; } }
+async function syncRun(force) {
+  if (!syncOn()) return;
+  try { const r = await api('/sync/run', { method: 'POST', body: JSON.stringify({ force: !!force }) }); if (r.changed) await pullState(); if (force || r.error) { await loadSync(); if (view() === 'reglages') render(); } if (force) toast(r.error ? r.error : r.changed ? 'Agendas synchronisés : nouveautés ajoutées' : 'Agendas synchronisés'); } catch (e) { if (force) toast(e.message || 'Synchro impossible'); }
+}
+const syncSoon = () => { if (!syncOn()) return; clearTimeout(SYNCT); SYNCT = setTimeout(() => syncRun(false), 6000); };
+const ago = ts => { if (!ts) return 'jamais'; const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${new Date(ts).toLocaleDateString('fr-FR')}`; };
+const PLOGO = { google: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3" fill="#fff" stroke="#DADCE0"/><rect x="3" y="4" width="18" height="5" rx="2" fill="#4285F4"/><text x="12" y="18" text-anchor="middle" font-size="8" font-weight="700" fill="#4285F4" font-family="Arial">31</text></svg>', outlook: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="#0A64C9"/><text x="12" y="16.5" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial">O</text></svg>' };
+function syncCard() {
+  const head = `<div class="top"><h2>Agendas connectés</h2>${PLUSB}</div>`;
+  const pitch = '<p class="ink2" style="margin:0">Google Agenda et Outlook, dans les deux sens : tes rendez-vous apparaissent dans Tempo, et tes tâches Tempo dans ton agenda.</p>';
+  if (!S.user) return `<section class="card col" style="gap:10px">${head}${pitch}<span class="muted small">Crée d’abord ton compte gratuit.</span></section>`;
+  if (!isPlus()) return `<section class="card col" style="gap:10px">${head}${pitch}<div class="row" style="justify-content:flex-end">${UPG()}</div></section>`;
+  const P = SYNC || { google: { label: 'Google Agenda' }, outlook: { label: 'Outlook' } };
+  return `<section class="card col" style="gap:4px">${head}
+    ${Object.entries(P).map(([k, p]) => `<div class="set">${PLOGO[k]}<div class="grow"><b>${esc(p.label)}</b><div class="muted small">${p.connected ? `${esc(p.account || 'Connecté')} · ${p.error ? `<span style="color:#F87171">${esc(p.error)}</span>` : 'synchronisé ' + ago(p.last)}` : p.available === false ? 'Bientôt disponible' : 'Non connecté'}</div></div>${p.connected ? `<button class="btn sm" data-act="syncnow">Synchroniser</button><button class="btn sm" data-act="syncoff" data-p="${k}">Déconnecter</button>` : `<button class="btn sm pri" data-act="syncon" data-p="${k}" ${p.available === false ? 'disabled' : ''}>Connecter</button>`}</div>`).join('')}
+    <p class="muted small" style="margin:6px 0 0">Les rendez-vous de ton agenda arrivent dans Tempo comme tâches fixes ; Tempo planifie autour. Mise à jour toutes les 15 minutes et à chaque modification.</p></section>`;
+}
+const MAILT = timeOptions(300, 660, 15);
+function mailCard() {
+  const head = `<div class="top"><h2>Résumés par e-mail</h2>${PLUSB}</div>`;
+  const pitch = '<p class="ink2" style="margin:0">Chaque matin, ta journée dans ta boîte mail à l’heure de ton choix. Et chaque dimanche à 18 h, le bilan de ta semaine.</p>';
+  if (!S.user) return '';
+  if (!isPlus()) return `<section class="card col" style="gap:10px">${head}${pitch}<div class="row" style="justify-content:flex-end">${UPG()}</div></section>`;
+  const mp = S.mailp || {};
+  return `<section class="card col" style="gap:4px">${head}
+    <div class="set"><span class="grow">Résumé de ma journée<div class="muted small">Tes tâches, l’heure de départ pour tes trajets et ce qui est en retard.</div></span><button class="switch" role="switch" aria-checked="${mp.at != null}" data-act="mailday" aria-label="Résumé de ma journée"></button></div>
+    ${mp.at != null ? `<div class="set"><span class="grow">Envoyé chaque matin à</span><div style="width:130px">${sel('mailat', mp.at, MAILT, v => { S.mailp = { ...S.mailp, at: +v }; save(); pushMailp(); render(); })}</div></div>` : ''}
+    <div class="set"><span class="grow">Bilan de la semaine<div class="muted small">Le dimanche à 18 h : tâches faites, temps par catégorie, semaine à venir.</div></span><button class="switch" role="switch" aria-checked="${!!mp.weekly}" data-act="mailweek" aria-label="Bilan de la semaine par e-mail"></button></div>
+    <div class="set"><span class="grow muted small">${API.mail ? 'Envoyé à ' + esc(S.user.email) : 'Les e-mails partiront dès que l’envoi sera branché sur le serveur.'}</span><button class="btn sm" data-act="mailtest" ${API.mail ? '' : 'disabled'}>M’envoyer un exemple</button></div></section>`;
+}
+function pushMailp() { const mp = S.mailp || {}; api('/mailprefs', { method: 'PUT', body: JSON.stringify({ daily_at: mp.at, weekly: !!mp.weekly, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris' }) }).then(() => toast('Réglage enregistré')).catch(e => toast(e.message || 'Réglage non enregistré')); }
+function trafficCard() {
+  const head = `<div class="top"><h2>Trajets et trafic</h2>${PLUSB}</div>`;
+  if (!isPlus()) return `<section class="card col" style="gap:10px">${head}<p class="ink2" style="margin:0">Le temps de trajet recalculé avec le trafic en temps réel, et une alerte « pars maintenant » au bon moment.</p><div class="row" style="justify-content:flex-end">${UPG()}</div></section>`;
+  const L = (S.book || []).filter(b => b.kind !== 'perso' && b.geo);
+  return `<section class="card col" style="gap:4px">${head}
+    <div class="set"><span class="grow">Utiliser ma position<div class="muted small">Quand Tempo est ouvert, le trajet part d’où tu es.</div></span><button class="switch" role="switch" aria-checked="${!!S.geoOn}" data-act="geoon" aria-label="Utiliser ma position"></button></div>
+    <div class="set"><span class="grow">Sinon, je pars de<div class="muted small">${L.length ? 'Un lieu de ton répertoire.' : 'Ajoute « Maison » dans Lieux et personnes, avec son adresse.'}</div></span><div style="width:200px">${sel('home', S.home || '', [{ v: '', label: 'Aucun lieu' }, ...L.map(b => ({ v: b.id, label: b.name }))], v => { S.home = v || null; save(); render(); })}</div></div>
+    <p class="muted small" style="margin:6px 0 0">${API.traffic ? 'Le trafic est vérifié dans les 3 heures avant chaque tâche avec une adresse précise.' : 'Le trafic en direct s’activera dès que le service sera branché sur le serveur.'}</p></section>`;
+}
+
+// Offres : code promo et abonnement en cours
+let PROMO = null;
+const SUBN = { solo: 'tempo+ Solo', duo: 'tempo+ Duo', famille: 'tempo+ Famille', invite: 'tempo+' };
+const dateFr = ts => new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+function subLine() {
+  const s = S.user && S.user.sub; if (!isPlus()) return 'Gratuit';
+  if (!s) return 'tempo+';
+  if (s.kind === 'invite') return `tempo+, offert par ${esc(s.by || 'un proche')}`;
+  return `${SUBN[s.kind] || 'tempo+'}${s.source === 'promo' ? ' (code offert)' : ''}${s.until ? (s.source === 'promo' ? ', jusqu’au ' : ', se termine le ') + dateFr(s.until) : ''}`;
+}
+function subDetail() {
+  const s = S.user && S.user.sub; if (!s) return 'Toutes les fonctions tempo+ sont actives.';
+  if (s.kind === 'invite') return `Offert par ${esc(s.by || 'un proche')}`;
+  if (s.source === 'promo') return 'Code offert' + (s.until ? ', jusqu’au ' + dateFr(s.until) : '');
+  return (s.period === 'month' ? 'Paiement mensuel' : 'Paiement annuel') + (s.until ? ', se termine le ' + dateFr(s.until) : '');
+}
+function promoBox() {
+  if (PROMO) return `<div class="card promo ok top" role="status"><span>✓ Code <b>${esc(PROMO.code)}</b> : ${PROMO.kind === 'free' ? `${SUBN[PROMO.plan] || 'tempo+'} offert ${PROMO.months} mois` : `-${PROMO.value} %${PROMO.months > 1 ? ' pendant ' + PROMO.months + ' mois' : ' sur le premier paiement'}`}</span><span class="row ml" style="gap:8px">${PROMO.kind === 'free' ? '<button class="btn sm pri" data-act="promoact">Activer gratuitement</button>' : ''}<button class="btn sm" data-act="promooff">Retirer</button></span></div>`;
+  return `<form data-form="promo" class="row promo" style="gap:8px;flex-wrap:nowrap;max-width:420px"><input class="inp" name="code" maxlength="32" placeholder="Code promo ou code testeur" autocomplete="off" style="text-transform:uppercase" aria-label="Code promo"><button class="btn">Appliquer</button></form>`;
+}
+
+function openPortal() { api('/billing/portal', { method: 'POST', body: '{}' }).then(r => { location.href = r.url; }).catch(e => toast(e.message || 'Indisponible pour le moment')); }
+async function plusWelcome(msg) {
+  PROMO = null;
+  try { const me = await api('/me'); if (me.user && S.user) { S.user.plus = !!me.user.plus; S.user.sub = me.user.sub || null; } } catch (e) { }
+  await loadPeople(); await loadSync(); save(true); location.hash = 'reglages'; render();
+  toast(msg || 'Bienvenue dans tempo+ ! Connecte tes agendas et choisis tes résumés ici.');
+}
+const promoPrice = v => PROMO && PROMO.kind === 'percent' ? Math.round(v * (100 - PROMO.value)) / 100 : v;
+
 // ---------------------------------------------------------------- démarrage
 if (S.run && !findTask(S.run.id)) S.run = null;
 const tickTimers = () => { if (S.run && !S.run.paused) { const t = findTask(S.run.id); if (t) document.querySelectorAll('[data-timerbox]').forEach(b => { b.innerHTML = timerView(t, b.closest('.panel') ? 112 : 72); }); } };
@@ -1908,7 +2108,7 @@ const tickTimers = () => { if (S.run && !S.run.paused) { const t = findTask(S.ru
   if (!(await handleLinkHash())) render();
   setInterval(tickTimers, 1000);
   setInterval(checkReminders, 30000); checkReminders();
-  setInterval(pollEvents, 120000); document.addEventListener('visibilitychange', () => { if (!document.hidden) pollEvents(); });
+  setInterval(pollEvents, 120000); setInterval(trafficTick, 300000); setTimeout(trafficTick, 4000); setInterval(() => syncRun(false), 600000); document.addEventListener('visibilitychange', () => { if (!document.hidden) pollEvents(); });
   setInterval(() => { if (!S.run && !M && !POP && ['dashboard', 'journee'].includes(view()) && !document.activeElement?.closest('form')) render(); }, 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => { });
 })();

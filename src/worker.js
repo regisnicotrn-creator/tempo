@@ -2,6 +2,7 @@
 // Les fichiers du site (dossier public/) sont servis directement par Cloudflare ;
 // seules les adresses /api/* passent par ce code, qui réutilise l'API de functions/.
 import { onRequest } from '../functions/api/[[path]].js';
+import { cron } from '../functions/_lib/digest.js';
 import PAGES from './pages.js';
 
 // sitemap.xml et robots.txt sont générés ici pour porter l'adresse réelle du site
@@ -27,5 +28,9 @@ export default {
     if (url.pathname === '/sitemap.xml') return new Response(sitemap(base), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
     if (url.pathname === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${base}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
     return env.ASSETS.fetch(request);
+  },
+  // Toutes les 15 minutes : e-mails du matin, bilan du dimanche, synchro Google et Outlook.
+  async scheduled(event, env, ctx) {
+    if (env.DB) ctx.waitUntil(cron(env));
   }
 };

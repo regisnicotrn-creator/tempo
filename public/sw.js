@@ -1,5 +1,5 @@
 // Service worker : Tempo fonctionne hors ligne. Les appels /api ne sont jamais mis en cache.
-const CACHE = 'tempo-v3-2026-12-13';
+const CACHE = 'tempo-v4-2026-12-14';
 const ASSETS = ['/app/', '/assets/site.css', '/assets/site.js', '/assets/app.css', '/assets/app.js', '/assets/i18n.js', '/assets/fonts/inter-latin.woff2', '/assets/fonts/spacegrotesk-latin.woff2', '/assets/icons/icon.svg', '/assets/icons/mark.svg', '/assets/icons/icon-192.png', '/manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

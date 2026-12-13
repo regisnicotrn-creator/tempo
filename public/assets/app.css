@@ -405,3 +405,11 @@ button.meal,button.sleep{pointer-events:auto;cursor:pointer;text-align:left;bord
   .cvadd{width:100%;justify-content:center}
   .cvtop{margin-bottom:10px}
 }
+/* Lot 4 : bilan de la semaine, code promo, réorganisation */
+.bsts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.bst{background:var(--field);border-radius:12px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+.bst b{font-family:'Space Grotesk',Inter,sans-serif;font-size:20px}
+.promo{margin-bottom:14px}
+.promo.ok{border-color:var(--accInk);gap:10px}
+.rorg{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
+.switch[disabled]{opacity:.45;cursor:not-allowed}

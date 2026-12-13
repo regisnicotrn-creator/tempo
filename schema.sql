@@ -24,3 +24,11 @@ CREATE TABLE IF NOT EXISTS people_invites (code_hash TEXT PRIMARY KEY, owner_id 
 -- Alertes « créneau pris par X »
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, from_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS events_user ON events(user_id, id);
+-- Lot 4 : abonnements, codes promo, places Duo/Famille, e-mails, agendas connectés
+CREATE TABLE IF NOT EXISTS subscriptions (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, period TEXT, source TEXT NOT NULL, stripe_customer TEXT, stripe_sub TEXT, status TEXT NOT NULL, until INTEGER, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS subs_stripe ON subscriptions(stripe_sub);
+CREATE TABLE IF NOT EXISTS seats (owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, PRIMARY KEY (owner_id, user_id));
+CREATE TABLE IF NOT EXISTS promo_codes (code_hash TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('free','percent')), value INTEGER NOT NULL DEFAULT 0, plan TEXT, months INTEGER NOT NULL DEFAULT 1, max_uses INTEGER NOT NULL DEFAULT 1, uses INTEGER NOT NULL DEFAULT 0, until INTEGER, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS promo_uses (code_hash TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL, PRIMARY KEY (code_hash, user_id));
+CREATE TABLE IF NOT EXISTS mail_prefs (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, daily_at INTEGER, weekly INTEGER NOT NULL DEFAULT 0, tz TEXT NOT NULL DEFAULT 'Europe/Paris', last_daily TEXT, last_weekly TEXT);
+CREATE TABLE IF NOT EXISTS cal_links (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL CHECK (provider IN ('google','outlook')), account TEXT, refresh_enc TEXT NOT NULL, map TEXT NOT NULL DEFAULT '{}', last_sync INTEGER, last_error TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, provider));
