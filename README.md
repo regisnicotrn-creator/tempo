@@ -13,7 +13,7 @@ Site statique rapide (aucune dépendance, environ 50 Ko de code une fois compres
 Si tu publies seulement le dossier `public/`, Tempo fonctionne déjà entièrement sur l'appareil : planning jour, semaine, mois, année, vacances scolaires et jours fériés, tâches récurrentes, minuteur, durées apprises, statistiques, objectifs et habitudes, rappels (notifications du navigateur), mode hors ligne, installation comme une app.
 Sans serveur, les données restent dans le navigateur, le partage se fait par fichier agenda (.ics) et l'envoi d'une tâche ouvre un e-mail prérempli.
 
-Avec le serveur branché (étapes 3 à 5), on gagne : compte par e-mail ou Google, synchro entre appareils, liens de partage en direct (tout, certaines catégories ou seulement les créneaux pris), envoi d'une tâche avec réponse accepter / refuser, boîte de réception.
+Avec le serveur branché (étapes 3 à 5), on gagne : compte par e-mail (code à 6 chiffres) ou Google, synchro entre appareils, liens de partage en direct (tout, certaines catégories ou seulement les créneaux pris), envoi d'une tâche avec réponse accepter / refuser, boîte de réception.
 
 ## 1. Mettre le code sur GitHub (recommandé)
 
@@ -48,7 +48,7 @@ Cloudflare propose deux types de projet. Les deux marchent avec ce dossier.
    - **Worker (option A)** : ouvre `wrangler.jsonc` sur GitHub (icône crayon), décommente le bloc `d1_databases` en suivant le commentaire et colle l'identifiant de la base (visible sur la page de la base D1). Enregistre : Cloudflare redéploie tout seul. *(Une liaison ajoutée seulement dans le tableau de bord serait effacée au déploiement suivant.)*
    - **Pages (option B)** : projet > **Réglages > Liaisons** > **Ajouter > Base D1** : variable `DB`, base `tempo`.
 
-## 4. Les e-mails (lien de connexion, partages, invitations)
+## 4. Les e-mails (code de connexion, partages, invitations)
 
 1. Crée un compte sur resend.com (gratuit jusqu'à 3 000 e-mails par mois), ajoute et vérifie ton domaine.
 2. Crée une clé API.
@@ -73,7 +73,7 @@ Redéploie après avoir ajouté liaisons et variables (**Déploiements > ⋯ > R
 - En-têtes stricts (`public/_headers`) : CSP sans script externe ni script en ligne, HSTS, anti-iframe, pas de sniffing, Permissions-Policy, isolation de l'origine.
 - Aucun secret dans le code : tout passe par les variables Cloudflare.
 - Sessions dans un cookie `__Host-` HttpOnly, Secure, SameSite=Lax ; jetons (sessions, liens de connexion, partages, invitations) stockés **hachés** en base.
-- Protection CSRF (en-tête dédié + contrôle de l'origine), limites de débit sur les liens de connexion, partages et invitations, taille des requêtes limitée.
+- Protection CSRF (en-tête dédié + contrôle de l'origine), limites de débit et 5 essais maximum sur les codes de connexion, partages et invitations, taille des requêtes limitée.
 - Le filtrage d'un partage (catégories, créneaux pris) est fait **côté serveur** : la personne ne reçoit jamais ce qu'elle n'a pas le droit de voir.
 - Tout texte saisi est échappé à l'affichage ; les fichiers importés sont vérifiés et limités à 5 Mo.
 

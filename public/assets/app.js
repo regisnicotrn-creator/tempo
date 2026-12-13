@@ -61,14 +61,15 @@ function feries(y) {
 }
 
 // ---------------------------------------------------------------- état
-const STORE = 'tempo-v1';
-const mk = o => Object.assign({ id: uid(), title: '', cat: 'perso', date: TODAY(), start: 600, dur: 30, est: 30, type: 'ponctuelle', movable: true, importance: 2, energy: 'moyenne', seq: '30/5', status: 'prevue', real: 0, subs: [], lieu: '', geo: null, trajet: 0, reminders: [], rec: null, skip: [], doneAt: null }, o);
+const REAL = 'tempo-v1', DEMO_KEY = 'tempo-demo';
+let DEMO = localStorage.getItem('tempo-mode') === 'demo', STORE = DEMO ? DEMO_KEY : REAL;
+const mk = o => Object.assign({ id: uid(), title: '', cat: 'perso', date: TODAY(), start: 600, dur: 30, est: 30, type: 'ponctuelle', movable: true, importance: 2, energy: 'moyenne', seq: '0/0', status: 'prevue', real: 0, subs: [], lieu: '', geo: null, trajet: 0, reminders: [], rec: null, skip: [], doneAt: null }, o);
 function blank() {
   return {
     v: 1, updatedAt: 0, theme: 'sombre', accent: 0, zone: 'A', lang: 'fr', onboarded: false,
     cats: [{ id: 'pro', name: 'Pro', color: '#60A5FA', show: true }, { id: 'perso', name: 'Perso', color: '#F472B6', show: true }, { id: 'sport', name: 'Sport', color: '#FBBF24', show: true }],
     tasks: [], events: [], history: {}, habits: [], goals: [], inbox: [], sent: [], shares: [], dismissed: [], notified: {},
-    a11y: { size: 100, cb: false }, rhythm: { wake: 420, bed: 1380 }, notif: { def: 15, birthdays: 3 },
+    a11y: { size: 100, cb: false }, rhythm: { wake: 420, bed: 1380 }, notif: { def: 15, birthdays: 3, types: {} }, dayOv: {},
     filters: { hol: true, fer: true, anniv: true, conge: true },
     sync: { google: false, outlook: false, apple: false },
     run: null, sel: null, day: TODAY(), weekOff: 0, month: null, year: null, statsRange: 30
@@ -80,9 +81,10 @@ let saveT = null;
 function save(local) {
   S.updatedAt = Date.now();
   try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { toast('Stockage local plein : exporte tes données depuis Réglages.'); }
-  if (!local) { clearTimeout(saveT); saveT = setTimeout(pushState, 1500); }
+  if (!local && !DEMO) { clearTimeout(saveT); saveT = setTimeout(pushState, 1500); }
 }
 const WAKE = () => S.rhythm.wake, BED = () => S.rhythm.bed;
+const ovOf = k => (S.dayOv || {})[k] || null, WAKEk = k => ovOf(k)?.wake ?? WAKE(), BEDk = k => ovOf(k)?.bed ?? BED();
 
 // ---------------------------------------------------------------- thème
 function applyTheme() {
@@ -106,8 +108,8 @@ const blkStyle = t => { const c = catOf(t.cat).color, th = THEMES[S.theme]; retu
 
 // ---------------------------------------------------------------- moteur
 const MEALS_DEF = [[450, 30, 'Petit-déjeuner'], [750, 60, 'Déjeuner'], [1170, 60, 'Dîner']];
-const mealsCfg = () => (S.rhythm.meals && S.rhythm.meals.length === 3 ? S.rhythm.meals : MEALS_DEF.map(([s, d]) => ({ s, d })));
-const MEALS = () => mealsCfg().map((m, i) => [m.s, m.d, MEALS_DEF[i][2]]).filter(m => m[1] > 0);
+const mealsCfg = k => { const o = k && S.dayOv && S.dayOv[k]; if (o && o.meals && o.meals.length === 3) return o.meals; return S.rhythm.meals && S.rhythm.meals.length === 3 ? S.rhythm.meals : MEALS_DEF.map(([s, d]) => ({ s, d })); };
+const MEALS = k => mealsCfg(k).map((m, i) => [m.s, m.d, MEALS_DEF[i][2]]).filter(m => m[1] > 0);
 const ENERGY = h => { if (h < 8) return 0.45; if (h < 11.5) return 1; if (h < 12.5) return 0.75; if (h < 14.5) return 0.3; if (h < 16) return 0.6; if (h < 18.5) return 0.75; if (h < 21) return 0.5; return 0.3; };
 const energyAt = m => ENERGY(m / 60);
 const energySmooth = m => (energyAt(m - 45) + 2 * energyAt(m) + energyAt(m + 45)) / 4;
@@ -159,7 +161,7 @@ function proposed(title, base) {
 }
 const progress = t => t.subs.length ? t.subs.filter(s => s.done).reduce((a, s) => a + s.d, 0) / t.subs.reduce((a, s) => a + s.d, 0) : (t.status === 'faite' ? 1 : 0);
 function busy(k, ignore) {
-  const b = MEALS().map(([s, d, n]) => [s, s + d, true, n]);
+  const b = MEALS(k).map(([s, d, n]) => [s, s + d, true, n]); if (WAKEk(k) > WAKE()) b.push([WAKE(), WAKEk(k), true, 'Sommeil']); if (BEDk(k) < BED()) b.push([BEDk(k), BED(), true, 'Sommeil']);
   dayTasks(k).forEach(t => { if (t.id === ignore || t.master === ignore) return; if (t.allDay) b.push([WAKE(), BED(), true, t.title]); else b.push([t.start - (t.trajet || 0), t.start + t.dur, !t.movable, t.title]); });
   return b;
 }
@@ -171,7 +173,7 @@ function suggest(d, energy, ignore, maxDays, importance) {
   for (let o = 0; o < (maxDays || 7); o++) {
     const k = key(addDays(base, o)); if (onLeave(k)) continue;
     const b = busy(k, ignore), l = load(k);
-    for (let s = Math.max(480, Math.ceil(WAKE() / 15) * 15); s + d <= BED() - 30; s += 15) {
+    for (let s = Math.max(480, Math.ceil(WAKEk(k) / 15) * 15); s + d <= BEDk(k) - 30; s += 15) {
       if (o === 0 && s < nm + 10) continue;
       if (b.some(([x, y]) => s < y + 10 && s + d + 10 > x)) continue;
       let e = 0, n = 0; for (let m = s; m < s + d; m += 15) { e += energyAt(m); n++; } e /= n;
@@ -255,8 +257,38 @@ function datef(id, value, onChange, attrs) {
   return `<button type="button" class="field" data-date="${id}" aria-haspopup="dialog" aria-expanded="false" ${attrs || ''}>${CALI}<span>${d ? cap(JOURSL[d.getDay()]) + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') : 'Choisir une date'}</span>${CHEV}</button>`;
 }
 function closePop() { if (!POP) return; POP.anchor.setAttribute('aria-expanded', 'false'); const a = POP.anchor; $('#poplayer').innerHTML = ''; POP = null; if (document.body.contains(a)) a.focus({ preventScroll: true }); }
+const MOBILE = () => innerWidth <= 820;
+// Style « projecteur » sur mobile : le champ reste net, le reste est flouté.
+function spotlight(anchor) {
+  const r = anchor.getBoundingClientRect(), c = anchor.cloneNode(true);
+  c.removeAttribute('data-sel'); c.removeAttribute('data-date'); c.removeAttribute('id'); c.setAttribute('aria-hidden', 'true'); c.tabIndex = -1;
+  c.classList.add('spotfield'); c.style.cssText += `;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+  return '<div class="popbg"></div>' + c.outerHTML;
+}
+function placeSpot(el, anchor) {
+  const r = anchor.getBoundingClientRect(), w = Math.min(innerWidth - 16, Math.max(r.width, 260)), left = clamp(r.left, 8, innerWidth - w - 8);
+  const below = innerHeight - r.bottom - 16, above = r.top - 16, down = below >= 240 || below >= above;
+  el.style.left = left + 'px'; el.style.width = w + 'px'; el.style.maxHeight = Math.max(160, Math.min(440, down ? below : above)) + 'px';
+  if (down) el.style.top = (r.bottom + 8) + 'px'; else { el.style.top = 'auto'; el.style.bottom = (innerHeight - r.top + 8) + 'px'; }
+}
+// Roue pour les heures (mobile)
+function openWheel(anchor, id, s) {
+  const opts = s.options.filter(o => !o.sep), cur = Math.max(0, opts.findIndex(o => String(o.v) === String(s.value)));
+  const tag = o => o.meta ? (o.meta.startsWith('pris') ? `<span class="wtag busy">${esc(o.meta.slice(0, 22))}</span>` : `<span class="wtag">${esc(o.meta.split(' · ')[0])}</span>`) : '';
+  const nm = nowMin(), nowI = opts.findIndex(o => +o.v >= nm), freeI = opts.findIndex((o, i) => i >= Math.max(0, nowI) && o.meta && !o.meta.startsWith('pris'));
+  $('#poplayer').innerHTML = `<div class="popbg"></div><div class="pop wheelbox" role="dialog" aria-label="Choisir une heure"><div class="whd"><button type="button" data-wcancel>Annuler</button><b>Choisir l’heure</b><button type="button" class="ok" data-wok>OK</button></div>
+    <div class="wheel"><div class="wband" aria-hidden="true"></div><div class="wlist" role="listbox" tabindex="0" aria-label="Heures">${opts.map((o, i) => `<button type="button" class="wi" role="option" data-wi="${i}" aria-selected="${i === cur}"><span>${esc(o.label)}</span>${tag(o)}</button>`).join('')}</div></div>
+    <div class="chipline" style="justify-content:center;margin-top:10px">${nowI >= 0 ? `<button type="button" class="tag wq" data-wgo="${nowI}">Maintenant</button>` : ''}${freeI >= 0 ? `<button type="button" class="tag wq" data-wgo="${freeI}">Prochain créneau libre</button>` : ''}</div></div>`;
+  const el = $('#poplayer .pop'), L = el.querySelector('.wlist'); POP = { el, anchor, id, kind: 'wheel', opts, i: cur };
+  anchor.setAttribute('aria-expanded', 'true');
+  const IH = 44, upd = () => { const i = clamp(Math.round(L.scrollTop / IH), 0, opts.length - 1); POP.i = i; L.querySelectorAll('.wi').forEach((b, j) => { b.classList.toggle('c', j === i); b.classList.toggle('n', Math.abs(j - i) === 1); b.setAttribute('aria-selected', j === i); }); };
+  L.scrollTop = cur * IH; upd(); let raf; L.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(upd); });
+  L.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); L.scrollTo({ top: (POP.i + (e.key === 'ArrowDown' ? 1 : -1)) * IH, behavior: 'smooth' }); } else if (e.key === 'Enter') { e.preventDefault(); wheelOk(); } });
+  L.focus({ preventScroll: true });
+}
+function wheelOk() { const s = SEL[POP.id], o = POP.opts[POP.i]; closePop(); if (o) s.onChange(o.v, o); }
 function placePop(el, anchor) {
-  if (innerWidth <= 820) { el.classList.add('sheet'); return; }
+  if (MOBILE()) { if (el.classList.contains('spot')) placeSpot(el, anchor); else el.classList.add('sheet'); return; }
   const r = anchor.getBoundingClientRect(), z = S.a11y.size / 100, w = Math.max(r.width * z, el.offsetWidth);
   let left = r.left * z, top = r.bottom * z + 6;
   if (left + w > innerWidth - 8) left = Math.max(8, innerWidth - w - 8);
@@ -267,7 +299,10 @@ function openSelect(anchor) {
   const id = anchor.dataset.sel, s = SEL[id]; if (!s) return;
   closePop();
   const html = s.options.map((o, i) => o.sep ? '<div class="popsep"></div>' : `<button type="button" class="opt" role="option" data-i="${i}" aria-selected="${String(o.v) === String(s.value)}" ${o.disabled ? 'aria-disabled="true"' : ''}>${optInner(o)}${o.meta ? `<span class="meta">${esc(o.meta)}</span>` : ''}${String(o.v) === String(s.value) ? CHECK : ''}</button>`).join('');
-  $('#poplayer').innerHTML = `<div class="pop" role="listbox" tabindex="-1">${html}</div>`;
+  const isTime = s.options.length > 6 && s.options.every(o => o.sep || /^\d\d:\d\d$/.test(o.label));
+  if (MOBILE() && isTime) return openWheel(anchor, id, s);
+  const search = s.options.length > 7 && !isTime ? `<label class="popsearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Rechercher…" aria-label="Rechercher dans la liste" autocomplete="off"></label>` : '';
+  $('#poplayer').innerHTML = (MOBILE() ? spotlight(anchor) : '') + `<div class="pop${MOBILE() ? ' spot' : ''}" role="listbox" tabindex="-1">${search}${html}</div>`;
   const el = $('#poplayer .pop'); POP = { el, anchor, id, kind: 'sel' };
   anchor.setAttribute('aria-expanded', 'true');
   placePop(el, anchor);
@@ -291,7 +326,7 @@ function openDate(anchor, keepMonth) {
     <div class="calg small muted" style="margin-bottom:4px">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span style="text-align:center">${x}</span>`).join('')}</div><div class="calg">${cells}</div>
     <div class="chipline" style="margin-top:12px">${[['Aujourd’hui', key(t)], ['Demain', key(addDays(t, 1))], ['Lundi prochain', key(nextMon)]].map(([l, k]) => `<button type="button" class="tag" style="padding:5px 10px;border:1px solid var(--line2);background:none" data-k="${k}">${l}</button>`).join('')}</div>
     <div class="row small muted" style="gap:12px;margin-top:10px"><span><span class="dot" style="background:color-mix(in srgb,#34D399 25%,transparent);box-shadow:inset 0 0 0 1px #34D399"></span> vacances</span><span style="color:#FB923C">férié</span><span>• charge du jour</span></div></div>`;
-  $('#poplayer').innerHTML = html;
+  $('#poplayer').innerHTML = (MOBILE() ? '<div class="popbg"></div>' : '') + html;
   const el = $('#poplayer .pop'); POP = { el, anchor, id, kind: 'date' };
   anchor.setAttribute('aria-expanded', 'true');
   placePop(el, anchor);
@@ -301,6 +336,7 @@ function popClick(e) {
   if (!POP) return false;
   if (!POP.el.contains(e.target)) { if (!POP.anchor.contains(e.target)) { closePop(); } return false; }
   const s = SEL[POP.id];
+  if (POP.kind === 'wheel') { const L = POP.el.querySelector('.wlist'), wi = e.target.closest('[data-wi],[data-wgo]'); if (wi) { L.scrollTo({ top: +(wi.dataset.wi ?? wi.dataset.wgo) * 44, behavior: 'smooth' }); return true; } if (e.target.closest('[data-wok]')) { wheelOk(); return true; } if (e.target.closest('[data-wcancel]')) { closePop(); return true; } return true; }
   if (POP.kind === 'sel') { const b = e.target.closest('.opt'); if (!b || b.getAttribute('aria-disabled')) return true; const o = s.options[+b.dataset.i]; closePop(); s.onChange(o.v, o); return true; }
   const nav = e.target.closest('[data-cal]'); if (nav) { const d = new Date(calView[0], calView[1] + +nav.dataset.cal, 1); calView = [d.getFullYear(), d.getMonth()]; openDate(POP.anchor, true); return true; }
   const day = e.target.closest('[data-k]'); if (day) { closePop(); s.onChange(day.dataset.k); return true; }
@@ -309,7 +345,9 @@ function popClick(e) {
 function popKey(e) {
   if (!POP) return false;
   if (e.key === 'Escape') { closePop(); return true; }
-  const items = [...POP.el.querySelectorAll(POP.kind === 'sel' ? '.opt:not([aria-disabled])' : '.cald')];
+  if (POP.kind === 'wheel') return false;
+  if (e.target.matches && e.target.matches('.popsearch input') && e.key === 'ArrowDown') { e.preventDefault(); POP.el.querySelector('.opt:not([hidden]):not([aria-disabled])')?.focus(); return true; }
+  const items = [...POP.el.querySelectorAll(POP.kind === 'sel' ? '.opt:not([aria-disabled]):not([hidden])' : '.cald')];
   const i = items.indexOf(document.activeElement);
   const mv = POP.kind === 'sel' ? { ArrowDown: 1, ArrowUp: -1 } : { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 7, ArrowUp: -7 };
   if (mv[e.key] != null) { e.preventDefault(); items[clamp(i + mv[e.key], 0, items.length - 1)]?.focus(); return true; }
@@ -335,6 +373,9 @@ const chip = x => `<span class="tag" style="color:color-mix(in srgb, ${x.c} 75%,
 const wazeUrl = t => { const g = t && t.geo; return g && isFinite(g[0]) && isFinite(g[1]) ? `https://www.waze.com/ul?ll=${(+g[0]).toFixed(6)},${(+g[1]).toFixed(6)}&navigate=yes` : 'https://www.waze.com/ul?q=' + encodeURIComponent(t.lieu || '') + '&navigate=yes'; };
 const WAZE_ICON = '<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path fill="#fff" stroke="#0B1A2A" stroke-width="2" d="M16 4C9.4 4 4 9 4 15.2c0 2.6 1 4.6 2.2 6-.2 1.6-1.2 2.6-2.4 3.1 1.9 1.1 4.6.9 6.4-.4 1.7.8 3.7 1.3 5.8 1.3 6.6 0 12-5 12-11.2S22.6 4 16 4z"/><circle cx="12" cy="13.5" r="1.6" fill="#0B1A2A"/><circle cx="20" cy="13.5" r="1.6" fill="#0B1A2A"/><path d="M11.5 18c1.2 1.4 2.7 2 4.5 2s3.3-.6 4.5-2" fill="none" stroke="#0B1A2A" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="27" r="2.2" fill="#0B1A2A"/><circle cx="21" cy="27" r="2.2" fill="#0B1A2A"/></svg>';
 const wazeBtn = t => `<a class="waze" href="${esc(wazeUrl(t))}" target="_blank" rel="noopener noreferrer" aria-label="Y aller avec Waze : ${esc(t.lieu)}">${WAZE_ICON}<span>Y aller avec Waze</span></a>`;
+const gmapsUrl = t => { const g = t && t.geo; return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + (g && isFinite(g[0]) && isFinite(g[1]) ? (+g[0]).toFixed(6) + ',' + (+g[1]).toFixed(6) : encodeURIComponent(t.lieu || '')); };
+const GMAPS_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg>';
+const navBtns = t => `<div class="navbtns">${wazeBtn(t)}<a class="gmaps" href="${esc(gmapsUrl(t))}" target="_blank" rel="noopener noreferrer" aria-label="Y aller avec Google Maps : ${esc(t.lieu)}">${GMAPS_ICON}<span>Google Maps</span></a></div>`;
 const choice = (label, act, cur, opts) => `<fieldset class="choice"><legend>${label}</legend>${opts.map(o => `<button type="button" data-act="${act}" data-v="${o.v}" aria-pressed="${o.v === cur}"><i aria-hidden="true"></i><span><b>${o.t}</b><small>${o.d}</small></span></button>`).join('')}</fieldset>`;
 const impMark = t => t.importance === 3 ? '<span class="imp" title="Importance haute">!!</span>' : '';
 function frise(k) {
@@ -344,19 +385,19 @@ function frise(k) {
   const tags = [...longItems(k), ...dayEvents(k)];
   return `<div class="top" style="margin-bottom:8px"><h2>${tr('frise')}</h2><span class="muted">${dur(tot)} de tâches · ${dur(free)} libres</span><span class="chipline ml">${allDayOn(k).filter(t => catOf(t.cat).show).map(adChip).join('')}${tags.map(chip).join('')}</span></div>
   <div class="frise"><div class="frin"><div class="hours">${hrs.join('')}</div>
-    <div class="lane thin grid">${MEALS().map(([s, d, n]) => `<div class="blk meal" title="${n}" style="left:${pct(s)};width:${wpct(s, s + d)}"></div>`).join('')}<div class="blk sleep" style="left:${pct(BED() - 30)};right:0;top:3px;bottom:3px;padding:0" title="Sommeil"></div></div>
+    <div class="lane thin grid">${MEALS(k).map(([s, d, n]) => `<div class="blk meal" title="${n}" style="left:${pct(s)};width:${wpct(s, s + d)}"></div>`).join('')}<div class="blk sleep" style="left:${pct(BEDk(k) - 30)};right:0;top:3px;bottom:3px;padding:0" title="Sommeil"></div></div>
     <div class="lane">${ts.map(t => `${t.trajet ? `<div class="blk trajet" style="left:${pct(t.start - t.trajet)};width:${wpct(0, t.trajet)}" title="Trajet ${t.trajet} min"></div>` : ''}<button class="blk ${t.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(t.cat)}" style="left:${pct(t.start)};width:calc(${wpct(t.start, t.start + t.dur)} - 3px);${blkStyle(t)}" data-act="sel" data-id="${t.id}" title="${esc(t.title)} · ${hm(t.start)}">${esc(t.title)}${impMark(t)}<small>${hm(t.start)} · ${dur(t.dur)}</small></button>`).join('')}
     ${k === TODAY() && nowMin() > WAKE() && nowMin() < BED() ? `<div class="now" style="left:${pct(nowMin())}"></div>` : ''}</div>
-    <div class="efade" style="background:${energyGradient('90deg', 'var(--surf)', 85, 8)}" role="img" aria-label="Énergie de la journée : pic de 9 h à 11 h 30, creux de 13 h à 14 h 30"></div>
-    <div class="row small muted" style="margin-top:6px;gap:16px"><span>Énergie en fondu : plus c’est lumineux, plus tu es efficace</span><span class="hideM">Hachures : trajet</span><span class="ml">Charge ${Math.round(load(k) * 100)} %</span></div></div></div>`;
+    <div class="efade" style="background:${energyGradient('90deg', 'var(--surf)', 85, 8)}" role="img" aria-label="Énergie de la journée : pic de 9 h à 11 h 30, creux de 13 h à 14 h 30"></div></div></div>
+    <div class="row small muted" style="margin-top:6px;gap:16px"><span>Énergie en fondu : plus c’est lumineux, plus tu es efficace</span><span class="hideM">Hachures : trajet</span><span class="ml">Charge ${Math.round(load(k) * 100)} %</span></div>`;
 }
 function todoView(t) {
   const p = proposed(t.title, t.est), c = catOf(t.cat), done = t.subs.filter(s => s.done).length;
   return `<div class="col" style="gap:10px">
     <div class="top" style="gap:6px"><span class="tag" style="color:color-mix(in srgb, ${c.color} 80%, var(--ink));background:color-mix(in srgb, ${c.color} 16%, var(--surf))">${esc(c.name)}</span>${t.occ || t.parent ? `<span class="tag">↻ ${esc(recLabel((findTask(t.master || t.parent) || {}).rec))}</span>` : ''}${!t.movable ? '<span class="tag">non déplaçable</span>' : ''}${t.importance === 3 ? '<span class="tag" style="color:#FB923C">importance haute</span>' : t.importance === 1 ? '<span class="tag">importance basse</span>' : ''}${t.assigned ? `<span class="tag">confiée à ${esc(t.assigned)}</span>` : ''}<span class="muted small ml">${t.subs.length ? done + '/' + t.subs.length + ' faites' : ''}</span></div>
     <h2 style="font-size:19px">${esc(t.title)}</h2>
-    <div class="muted small">${dayLabel(t.date)} · ${hm(t.start)} → ${hm(t.start + t.dur)}${t.reminders && t.reminders.length ? ' · rappel ' + t.reminders.map(r => r >= 60 ? r / 60 + ' h' : r + ' min').join(', ') + ' avant' : ''}</div>
-    ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${t.trajet ? ` · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b>` : ''}</span>${wazeBtn(t)}</div>` : ''}
+    <div class="muted small">${dayLabel(t.date)} · ${hm(t.start)} → ${hm(t.start + t.dur)}${t.reminders && t.reminders.length ? ' · rappels ' + t.reminders.slice().sort((a, b) => a - b).map(r => remLabel(r).replace(' avant', '')).join(', ') + ' avant' : ''}</div>
+    ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${t.trajet ? ` · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b>` : ''}</span></div>${navBtns(t)}` : ''}
     <div class="top" style="gap:8px"><span class="ink2">Durée</span><span class="step"><button aria-label="Moins 5 minutes" data-act="dur" data-id="${t.id}" data-d="-5">−</button><span>${dur(t.dur)}</span><button aria-label="Plus 5 minutes" data-act="dur" data-id="${t.id}" data-d="5">+</button></span>
     ${p && Math.abs(p.v - t.dur) >= 5 ? `<span class="muted small">tes ${p.n} dernières fois : ${dur(p.v)}</span><button class="btn sm" data-act="usep" data-id="${t.id}" data-v="${p.v}">Passer à ${dur(p.v)}</button>` : p ? `<span class="muted small">calée sur tes ${p.n} dernières fois</span>` : ''}</div>
     ${t.subs.length ? `<div class="todo">${t.subs.map((s, i) => `<label><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-act="sub" data-id="${t.id}" data-i="${i}"><span class="${s.done ? 'ok' : ''}">${esc(s.t)}</span><span class="d">${s.done && s.real ? s.real + ' / ' : ''}${s.d} min</span></label>`).join('')}</div>` : ''}
@@ -424,7 +465,7 @@ function vDashboard() {
   <div class="row" style="align-items:stretch">
     <section class="card col" style="flex:1.3 1 380px;gap:12px">${cur ? todoView(cur) + `<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:auto" data-timerbox>${timerView(cur, 72)}</div>` : `<div class="empty">${empty ? 'Ton planning est vide.<br><br><button class="btn pri" data-act="add">Ajouter ma première tâche</button>' : 'Rien de prévu pour le reste de la journée.'}</div>`}</section>
     <div class="col" style="flex:1 1 300px;max-width:440px">
-      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span><div style="margin-top:10px">${wazeBtn(go)}</div></section>` : ''}
+      ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span><div style="margin-top:10px">${navBtns(go)}</div></section>` : ''}
       <section class="card col" style="gap:10px"><div class="top"><b>À venir</b><a href="#annee" class="small muted ml" style="text-decoration:none">Voir l’année →</a></div>
         ${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${whenLabel(x.i, x.k)}</span></div>`).join('') || '<span class="muted">Rien dans les 3 prochains mois.</span>'}</section>
       ${plans.length ? `<section class="card col" style="gap:8px"><b>${plans.length} tâche(s) en retard à reporter</b>
@@ -441,17 +482,43 @@ function vJournee() {
   const hrs = []; for (let h = Math.ceil(WAKE() / 60); h <= BED() / 60; h += 2) hrs.push(`<span style="top:${y(h * 60) - 6}px">${pad(h)}h</span>`);
   const li = longItems(k), ev = dayEvents(k);
   const bg = `repeating-linear-gradient(180deg,var(--line) 0 1px,transparent 1px ${DAYH}px),linear-gradient(90deg,transparent 0%,var(--surf) 70%),${energyGradient('180deg', 'var(--surf)', 10, 0)}`;
-  return `<div class="top"><button class="ibtn" aria-label="Jour précédent" data-act="day" data-d="-1">‹</button><h1>${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</h1><button class="ibtn" aria-label="Jour suivant" data-act="day" data-d="1">›</button>${k !== TODAY() ? '<button class="btn sm" data-act="today">Aujourd’hui</button>' : ''}<span class="chipline">${adt.map(adChip).join('')}${ev.map(chip).join('')}</span><span class="muted small hideM ml">Clique un créneau vide pour ajouter une tâche</span><button class="btn pri" data-act="add" data-day="${k}">${tr('add')}</button></div>
-  <div class="dayw"><section class="card tl"><div class="tlh" style="height:${H}px">${hrs.join('')}</div>
+  return `<div class="top"><button class="ibtn" aria-label="Jour précédent" data-act="day" data-d="-1">‹</button><h1>${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</h1><button class="ibtn" aria-label="Jour suivant" data-act="day" data-d="1">›</button><div class="seg" role="group" aria-label="Affichage" style="width:auto"><button data-act="daymode" data-v="grille" aria-pressed="${S.dayMode !== 'liste'}">Grille</button><button data-act="daymode" data-v="liste" aria-pressed="${S.dayMode === 'liste'}">Liste</button></div>${k !== TODAY() ? '<button class="btn sm" data-act="today">Aujourd’hui</button>' : ''}<span class="chipline">${adt.map(adChip).join('')}${ev.map(chip).join('')}</span><span class="muted small hideM ml">Clique un créneau vide pour ajouter une tâche</span><button class="btn pri" data-act="add" data-day="${k}">${tr('add')}</button></div>
+  <div class="dayw">${S.dayMode === 'liste' ? dayList(k) : `<section class="card tl"><div class="tlh" style="height:${H}px">${hrs.join('')}</div>
     <div class="estrip" style="height:${H}px;background:${energyGradient('180deg', 'var(--surf)', 85, 8)}" role="img" aria-label="Énergie de la journée"></div>
     <div class="tlc" data-tl="${k}" style="height:${H}px;background:${bg}">
-    ${MEALS().map(([s, dd, n]) => `<div class="blk meal" style="top:${y(s)}px;height:${dd / 60 * DAYH - 2}px">${n} · ${hm(s)}</div>`).join('')}
-    <div class="blk sleep" style="top:${y(BED() - 30)}px;height:${DAYH / 2}px">Sommeil · ${hm(BED())}</div>
-    ${(() => { const oc = overlapCols(ts); return ts.map(t => { const h = Math.max(22, t.dur / 60 * DAYH - 2), small = h < 36; return `${t.trajet ? `<div class="blk trajet" style="top:${y(t.start - t.trajet)}px;height:${t.trajet / 60 * DAYH}px;border-radius:6px 6px 0 0"></div>` : ''}<button class="blk ${t.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(t.cat)}" style="top:${y(t.start)}px;height:${h}px;padding:${small ? '3px 10px' : '7px 10px'};${colStyle(oc, t.id, 2)}${blkStyle(t)};${sel && sel.id === t.id ? 'box-shadow:0 0 0 2px var(--accInk)' : ''}" data-act="sel" data-id="${t.id}"><b>${esc(t.title)}</b>${impMark(t)}${small ? ` <span class="ink2 small">· ${hm(t.start)}${!t.movable ? ' · fixe' : ''}</span>` : `<small>${hm(t.start)} → ${hm(t.start + t.dur)} · ${dur(t.dur)}${!t.movable ? ' · ne bouge pas' : ''}${t.status === 'encours' ? ' · en cours' : ''}${t.occ ? ' · ↻' : ''}</small>`}</button>`; }).join(''); })()}
+    ${MEALS(k).map(([s, dd, n]) => `<button type="button" class="blk meal" data-act="dayov" data-k="${k}" title="Modifier pour ce jour" style="top:${y(s)}px;height:${Math.max(20, dd / 60 * DAYH - 2)}px">${n} · ${hm(s)}${ovOf(k)?.meals ? ' · modifié' : ''}</button>`).join('')}
+    ${WAKEk(k) > WAKE() ? `<button type="button" class="blk sleep" data-act="dayov" data-k="${k}" style="top:0;height:${y(WAKEk(k))}px">Lever · ${hm(WAKEk(k))}</button>` : ''}
+    <button type="button" class="blk sleep" data-act="dayov" data-k="${k}" title="Modifier pour ce jour" style="top:${y(Math.min(BEDk(k), BED()) - 30)}px;height:${Math.max(DAYH / 2, y(BED()) - y(Math.min(BEDk(k), BED()) - 30))}px">Sommeil · ${hm(BEDk(k) % 1440)}${ovOf(k)?.bed != null ? ' · modifié' : ''}</button>
+    ${(() => { const oc = overlapCols(ts); return ts.map(t => { const top0 = Math.max(0, y(t.start)), late = t.start + t.dur > BEDk(k), h = Math.max(22, Math.min(t.dur / 60 * DAYH - 2, H - top0 - 2)), small = h < 36; return `${t.trajet ? `<div class="blk trajet" style="top:${y(t.start - t.trajet)}px;height:${t.trajet / 60 * DAYH}px;border-radius:6px 6px 0 0"></div>` : ''}<button class="blk ${t.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(t.cat)}" style="top:${Math.min(top0, H - 24)}px;height:${h}px;padding:${small ? '3px 10px' : '7px 10px'};${colStyle(oc, t.id, 2)}${blkStyle(t)};${sel && sel.id === t.id ? 'box-shadow:0 0 0 2px var(--accInk)' : ''}" data-act="sel" data-id="${t.id}"><b>${esc(t.title)}</b>${impMark(t)}${late ? ' <span class="small" style="color:#FB923C">· finit après le coucher</span>' : ''}${small ? ` <span class="ink2 small">· ${hm(t.start)}${!t.movable ? ' · fixe' : ''}</span>` : `<small>${hm(t.start)} → ${hm(t.start + t.dur)} · ${dur(t.dur)}${!t.movable ? ' · ne bouge pas' : ''}${t.status === 'encours' ? ' · en cours' : ''}${t.occ ? ' · ↻' : ''}</small>`}</button>`; }).join(''); })()}
     ${k === TODAY() && nowMin() > WAKE() && nowMin() < BED() ? `<div style="position:absolute;left:-8px;right:0;top:${y(nowMin())}px;border-top:2px solid var(--accInk);pointer-events:none"></div>` : ''}
-  </div>${li.length ? `<div class="plines">${li.map(x => `<div class="pline" title="${esc(x.t)} · ${esc(x.d)}" style="height:${H}px;color:${x.c}"><i style="background:${x.c}"></i><span>${esc(x.t)}</span></div>`).join('')}</div>` : ''}</section>
+  </div>${li.length ? `<div class="plines">${li.map(x => `<div class="pline" title="${esc(x.t)} · ${esc(x.d)}" style="height:${H}px;color:${x.c}"><i style="background:${x.c}"></i><span>${esc(x.t)}</span></div>`).join('')}</div>` : ''}</section>`}
   <div class="panel">${sel ? `<section class="card">${todoView(sel)}</section><section class="card" data-timerbox>${timerView(sel)}</section>` : '<section class="card empty">Aucune tâche ce jour-là.<br>Clique un créneau pour en ajouter une.</section>'}
   ${li.length ? `<section class="card col" style="gap:8px"><b>Périodes en cours</b>${li.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c};height:30px"></span><div><div>${esc(x.t)}</div><div class="muted small">${esc(x.d)}</div></div></div>`).join('')}</section>` : ''}</div></div>`;
+}
+// Vue liste : trier et réordonner les tâches d'un jour
+const SORTS = [{ v: 'heure', label: 'Par heure' }, { v: 'importance', label: 'Par importance' }, { v: 'categorie', label: 'Par catégorie' }, { v: 'duree', label: 'Par durée' }];
+function dayList(k) {
+  const by = S.daySort || 'heure', all = timed(k).filter(t => catOf(t.cat).show);
+  const cmp = { heure: (a, b) => a.start - b.start, importance: (a, b) => b.importance - a.importance || a.start - b.start, categorie: (a, b) => catIdx(a.cat) - catIdx(b.cat) || a.start - b.start, duree: (a, b) => b.dur - a.dur || a.start - b.start }[by];
+  const ts = all.slice().sort(cmp), can = by === 'heure';
+  return `<section class="card col tl-list" style="gap:10px;flex:1 1 440px"><div class="top"><b>${ts.length} tâche(s)</b><div class="ml" style="width:190px">${sel('dsort', by, SORTS, v => { S.daySort = v; save(); render(); })}</div></div>
+    ${can ? '<p class="muted small" style="margin:0">Glisse une tâche (ou utilise ↑ ↓) pour changer l’ordre : les horaires s’échangent. Les tâches fixes 🔒 ne bougent pas.</p>' : '<p class="muted small" style="margin:0">Choisis « Par heure » pour pouvoir réordonner.</p>'}
+    <ol class="dlist" ${can ? 'data-dl="' + k + '"' : ''}>${ts.map((t, i) => `<li class="dli ${t.status === 'faite' ? 'done' : ''}" ${can && t.movable ? `draggable="true" data-drag="${t.id}"` : ''}>
+      <span class="dot" style="background:${catOf(t.cat).color}"></span><span class="num small" style="width:44px;flex:none">${hm(t.start)}</span>
+      <button class="grow" style="text-align:left" data-act="sel" data-id="${t.id}"><b>${esc(t.title)}</b>${impMark(t)}<span class="muted small" style="display:block">${dur(t.dur)} · ${esc(catOf(t.cat).name)}${t.movable ? '' : ' · 🔒 fixe'}</span></button>
+      ${can ? `<span class="ord"><button class="ibtn" aria-label="Monter ${esc(t.title)}" data-act="mvup" data-id="${t.id}" ${!t.movable || i === 0 ? 'disabled' : ''}>↑</button><button class="ibtn" aria-label="Descendre ${esc(t.title)}" data-act="mvdn" data-id="${t.id}" ${!t.movable || i === ts.length - 1 ? 'disabled' : ''}>↓</button></span>` : ''}</li>`).join('') || '<li class="muted">Aucune tâche ce jour-là.</li>'}</ol></section>`;
+}
+// Échange les horaires de deux tâches du même jour (en gardant l'ordre chronologique des créneaux)
+function swapTasks(k, idA, idB) {
+  const a = findTask(idA), b = findTask(idB); if (!a || !b || a.id === b.id) return; if (!a.movable || !b.movable) { toast('Une tâche fixe ne peut pas être déplacée'); return; }
+  const [P, Q] = a.start <= b.start ? [a, b] : [b, a], p = P.start, q = Q.start, qd = Q.dur, pd = P.dur;
+  const tq = mut(Q.id), tp = mut(P.id); tq.start = p; tp.start = Math.round(Math.max(p + qd, q + qd - pd) / 5) * 5;
+  save(); render(); toast(`« ${tq.title} » passe à ${hm(tq.start)}, « ${tp.title} » à ${hm(tp.start)}`);
+}
+function moveInList(k, id, dir) {
+  const ts = timed(k).filter(t => catOf(t.cat).show).sort((a, b) => a.start - b.start), i = ts.findIndex(t => t.id === id);
+  let j = i + dir; while (ts[j] && !ts[j].movable) j += dir; if (i < 0 || !ts[j]) return;
+  swapTasks(k, ts[i].id, ts[j].id);
 }
 // Colonnes pour les tâches qui se chevauchent (jour et semaine)
 function overlapCols(ts) { const out = {}, sorted = ts.slice().sort((a, b) => a.start - b.start || b.dur - a.dur); let group = [], end = -1; const flush = () => { const ends = []; group.forEach(t => { let c = ends.findIndex(e => e <= t.start); if (c < 0) { c = ends.length; ends.push(0); } ends[c] = t.start + t.dur; out[t.id] = [c, 0]; }); group.forEach(t => out[t.id][1] = ends.length); group = []; }; sorted.forEach(t => { if (t.start >= end && group.length) { flush(); end = -1; } group.push(t); end = Math.max(end, t.start + t.dur); }); if (group.length) flush(); return out; }
@@ -471,8 +538,8 @@ function vSemaine() {
   ${L.length ? `<div class="allday"><div class="muted small" style="grid-column:1;grid-row:1 / ${L.length + 1};align-self:center">Périodes</div>${L.map(([t, o], r) => { const segs = []; o.days.forEach(i => { const l = segs[segs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else segs.push([i, i]); }); return segs.map(([a, b]) => `<div class="adbar" title="${esc(t)}" style="grid-row:${r + 1};grid-column:${a + 2} / ${b + 3};border-color:${o.c};background:color-mix(in srgb, ${o.c} 10%, var(--surf))">${esc(t)}</div>`).join(''); }).join('')}</div>` : ''}
   <div class="week"><div style="position:relative;margin-top:38px">${hrs.join('')}</div>
   ${days.map(d => { const k = key(d); return `<div style="display:flex;flex-direction:column;gap:6px"><button class="whead ${k === TODAY() ? 'today' : ''}" data-act="goday" data-k="${k}">${cap(JOURS[d.getDay()])} ${d.getDate()}</button><div class="wcol" data-tl="${k}" data-scale="${WH}" style="height:${H}px;background:${bg}">
-    ${MEALS().map(([s, dd]) => `<div class="blk meal" style="top:${y(s)}px;height:${dd / 60 * WH}px;padding:0;left:0;right:0;opacity:.6"></div>`).join('')}
-    ${(() => { const wt = timed(k).filter(t => catOf(t.cat).show), oc = overlapCols(wt); return wt.map(x => `<button class="blk ${x.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(x.cat)}" style="top:${y(x.start)}px;height:${Math.max(16, x.dur / 60 * WH - 1)}px;${colStyle(oc, x.id, 1)}${blkStyle(x)}" data-act="open" data-id="${x.id}" title="${esc(x.title)} · ${hm(x.start)}">${esc(x.title)}</button>`).join(''); })()}</div></div>`; }).join('')}</div>
+    ${MEALS(k).map(([s, dd, n]) => `<button type="button" class="blk meal" data-act="dayov" data-k="${k}" aria-label="${n} ${hm(s)}, modifier pour ce jour" style="top:${y(s)}px;height:${dd / 60 * WH}px;padding:0;left:0;right:0;opacity:.6"></button>`).join('')}
+    ${(() => { const wt = timed(k).filter(t => catOf(t.cat).show), oc = overlapCols(wt); return wt.map(x => `<button class="blk ${x.status === 'faite' ? 'done' : ''}" data-pat="${catIdx(x.cat)}" style="top:${Math.min(Math.max(0, y(x.start)), H - 16)}px;height:${Math.max(16, Math.min(x.dur / 60 * WH - 1, H - Math.max(0, y(x.start)) - 1))}px;${colStyle(oc, x.id, 1)}${blkStyle(x)}" data-act="open" data-id="${x.id}" title="${esc(x.title)} · ${hm(x.start)}">${esc(x.title)}</button>`).join(''); })()}</div></div>`; }).join('')}</div>
   <p class="muted small" style="margin:10px 0 0">Clique un créneau vide pour ajouter une tâche, un jour pour l’ouvrir. Fond en fondu : ton énergie.</p></section>
   <div class="agenda">${days.map(d => { const k = key(d), li = [...longItems(k), ...dayEvents(k)], ts = dayTasks(k).filter(t => catOf(t.cat).show); return `<section class="card col" style="gap:8px;${k === TODAY() ? 'border-color:var(--accInk)' : ''}"><div class="top"><button class="num" style="font-size:15px" data-act="goday" data-k="${k}">${cap(JOURSL[d.getDay()])} ${d.getDate()}</button><button class="btn sm ml" data-act="addday" data-k="${k}">+ Ajouter</button></div>${li.length ? `<div class="chipline">${li.map(chip).join('')}</div>` : ''}${ts.map(x => `<button class="top" style="gap:10px;text-align:left;padding:6px 0;flex-wrap:nowrap" data-act="open" data-id="${x.id}"><span class="dot" style="background:${catOf(x.cat).color}"></span><span class="muted small" style="width:44px;flex:none">${x.allDay ? 'Journée' : hm(x.start)}</span><span class="${x.status === 'faite' ? 'done' : ''}" style="flex:1">${esc(x.title)}</span><span class="muted small">${dur(x.dur)}</span></button>`).join('') || '<span class="muted small">Journée libre</span>'}</section>`; }).join('')}</div>`;
 }
@@ -545,6 +612,10 @@ function vPartage() {
   <section class="card col" style="gap:10px"><h2>Tâches reçues</h2>${S.inbox.map(x => `<div class="set"><div class="grow"><b>${esc(x.title)}</b><div class="muted small">de ${esc(x.from)} · ${dayLabel(x.date)} ${hm(x.start)} · ${dur(x.dur)}${x.msg ? ' · « ' + esc(x.msg) + ' »' : ''}</div></div><button class="btn sm pri" data-act="accept" data-id="${x.id}">Accepter</button><button class="btn sm" data-act="decline" data-id="${x.id}">Refuser</button></div>`).join('') || '<p class="muted" style="margin:0">Aucune tâche en attente.</p>'}</section>
   <section class="card col" style="gap:10px"><h2>Tâches envoyées</h2>${S.sent.slice(-8).reverse().map(x => `<div class="set"><div class="grow"><b>${esc(x.title)}</b><div class="muted small">à ${esc(x.to)} · ${dayLabel(x.date)} ${hm(x.start)}${x.assign ? ' · confiée' : ''}</div></div><span class="tag">${x.status === 'accepted' ? 'acceptée' : x.status === 'declined' ? 'refusée' : x.via === 'mail' ? 'envoyée par ta messagerie' : 'en attente'}</span></div>`).join('') || '<p class="muted" style="margin:0">Rien d’envoyé pour l’instant.</p>'}</section></div>`;
 }
+const remLabel = m => m % 1440 === 0 ? (m === 1440 ? 'la veille' : m / 1440 + ' jours avant') : m >= 60 && m % 60 === 0 ? m / 60 + ' h avant' : m >= 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) + ' avant' : m + ' min avant';
+const REM_PRESETS = [5, 15, 30, 60, 180, 1440, 2880];
+const NTYPES = [['rappels', 'Rappels de mes tâches', 'Ceux que tu choisis pour chaque tâche (15 min, 1 h, la veille…)'], ['debut', 'Début d’une tâche', 'À l’heure prévue'], ['fin', 'Fin imminente', '5 minutes avant la fin d’une tâche ou du minuteur'], ['depart', 'Heure de départ', 'Quand il faut partir pour une tâche avec trajet'], ['matin', 'Résumé du matin', 'Le programme du jour, au lever'], ['retard', 'Tâches en retard', 'Un rappel à 18 h s’il reste des tâches à reporter'], ['anniv', 'Anniversaires', 'Selon le délai choisi plus bas']];
+const notifOn = k => (S.notif.types || {})[k] !== false;
 const REM = [{ v: '0', label: 'Aucun rappel' }, { v: '15', label: '15 min avant' }, { v: '60', label: '1 h avant' }, { v: '15,60', label: '1 h et 15 min avant' }, { v: '1440', label: 'La veille' }];
 function timeOptions(from, to, step) { const o = []; for (let m = from; m <= to; m += step) o.push({ v: m, label: hm(m) }); return o; }
 function vReglages() {
@@ -557,7 +628,7 @@ function vReglages() {
     <div class="set"><span class="grow">Sauvegarde complète (.json)</span><button class="btn sm" data-act="exportjson">Télécharger</button><label class="btn sm" style="cursor:pointer">Restaurer<input type="file" accept="application/json,.json" data-act="importjson" class="sr"></label></div>
     <div class="set"><span class="grow">Exporter mon planning (.ics)</span><button class="btn sm" data-act="ics">Télécharger</button></div>
     <div class="set"><span class="grow">Importer un agenda (.ics de Google, Outlook, Apple)</span><label class="btn sm" style="cursor:pointer">Choisir un fichier<input type="file" accept="text/calendar,.ics" data-act="importics" class="sr"></label></div>
-    <div class="set"><span class="grow">Charger un exemple de planning</span><button class="btn sm" data-act="sample">Charger</button></div>
+    <div class="set"><span class="grow">${DEMO ? 'Tu es en mode exemple' : 'Voir un exemple de planning'}<div class="muted small">${DEMO ? 'Les données affichées sont fictives.' : 'Une copie de démonstration : ton planning n’est ni modifié ni effacé.'}</div></span><button class="btn sm" data-act="${DEMO ? 'exitdemo' : 'sample'}">${DEMO ? 'Revenir à mon planning' : 'Voir l’exemple'}</button></div>
     <div class="set"><span class="grow" style="color:#F87171">Effacer toutes mes données de cet appareil</span><button class="btn sm" data-act="wipe">Effacer</button></div></section>
   <section class="card"><h2>Apparence</h2>
     <div class="set"><span class="grow">Thème</span><div style="width:220px">${sel('theme2', S.theme, Object.entries(THEMES).map(([v, t]) => ({ v, label: t.n, dot: t.sw })), v => { S.theme = v; save(true); render(); })}</div></div>
@@ -571,6 +642,8 @@ function vReglages() {
     <div class="set"><span class="grow">Coucher</span><div style="width:130px">${sel('bed', S.rhythm.bed, timeOptions(1200, 1440, 15).map(o => ({ ...o, label: o.v === 1440 ? '00:00' : o.label })), v => { S.rhythm.bed = +v; save(); render(); })}</div></div>
     ${mealsCfg().map((m, i) => `<div class="set"><span class="grow">${MEALS_DEF[i][2]}</span><div class="row" style="gap:8px;flex-wrap:nowrap"><div style="width:110px">${sel('meal' + i, m.s, timeOptions(i === 0 ? 300 : i === 1 ? 600 : 1020, i === 0 ? 600 : i === 1 ? 900 : 1320, 15), v => { const c = mealsCfg().map(x => ({ ...x })); c[i].s = +v; S.rhythm.meals = c; save(); render(); })}</div><div style="width:130px">${sel('meald' + i, m.d, [{ v: 0, label: 'Pas de repas' }, { v: 15, label: '15 min' }, { v: 30, label: '30 min' }, { v: 45, label: '45 min' }, { v: 60, label: '1 h' }, { v: 90, label: '1 h 30' }], v => { const c = mealsCfg().map(x => ({ ...x })); c[i].d = +v; S.rhythm.meals = c; save(); render(); })}</div></div></div>`).join('')}
     <div class="muted small" style="padding:4px 0 8px">Tempo ne propose jamais de tâche pendant tes repas. Choisis « Pas de repas » pour libérer ce créneau.</div>
+    <div class="lbl" style="margin-top:14px">Notifications que je veux recevoir</div>
+    ${NTYPES.map(([k, t, d]) => `<div class="set"><span class="grow">${t}<div class="muted small">${d}</div></span><button type="button" class="switch" role="switch" aria-checked="${notifOn(k)}" data-act="ntype" data-k="${k}" aria-label="${t}"></button></div>`).join('')}
     <div class="set"><span class="grow">Rappel par défaut des nouvelles tâches</span><div style="width:210px">${sel('defrem', String(S.notif.def ?? 15).replace(/^$/, '0'), REM, v => { S.notif.def = v; save(); render(); })}</div></div>
     <div class="set"><span class="grow">Rappel des anniversaires</span><div style="width:210px">${sel('bday', S.notif.birthdays, [{ v: 0, label: 'Le jour même' }, { v: 1, label: 'La veille' }, { v: 3, label: '3 jours avant' }, { v: 7, label: 'Une semaine avant' }], v => { S.notif.birthdays = +v; save(); render(); })}</div></div>
     <div class="set"><span class="grow">Notifications du navigateur<div class="muted small">${np === 'granted' ? 'Activées. Elles s’affichent tant que Tempo est ouvert dans un onglet ou installé.' : np === 'denied' ? 'Bloquées dans les réglages du navigateur.' : np === 'unsupported' ? 'Non prises en charge par ce navigateur.' : 'Pour recevoir les rappels 1 h et 15 min avant.'}</div></span>${np === 'default' ? '<button class="btn sm pri" data-act="notifperm">Activer</button>' : ''}</div></section>
@@ -579,6 +652,53 @@ function vReglages() {
 
 // ---------------------------------------------------------------- statistiques (sans IA : uniquement du calcul)
 function doneIn(fromK, toK) { return S.tasks.filter(t => !t.rec && t.status === 'faite' && t.date >= fromK && t.date <= toK); }
+
+// ---- Statistiques complémentaires : sommeil, charge, catégories, bilan (calculs locaux, sans IA)
+const daysBack = n => { const out = []; for (let i = n - 1; i >= 0; i--) out.push(key(addDays(new Date(), -i))); return out; };
+const sleepOf = k => { const nx = key(addDays(parseKey(k), 1)); return (1440 - BEDk(k)) + WAKEk(nx); }; // nuit de k à k+1, d'après tes horaires
+function barChart(vals, W, opts) {
+  const CH = 130, n = vals.length, bw = (W - 34) / n, max = Math.max(opts.min || 1, ...vals.map(v => v.v));
+  const ref = opts.ref != null ? `<line x1="30" x2="${W}" y1="${CH - opts.ref / max * (CH - 10)}" y2="${CH - opts.ref / max * (CH - 10)}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="${W}" y="${CH - opts.ref / max * (CH - 10) - 4}" text-anchor="end" style="paint-order:stroke;stroke:var(--surf);stroke-width:4px;fill:var(--ink2)">${opts.refLabel}</text>` : '';
+  return `<svg class="chart" viewBox="0 0 ${W} ${CH + 22}" width="100%" role="img" aria-label="${opts.aria}"><line x1="30" y1="${CH}" x2="${W}" y2="${CH}" stroke="var(--line2)"/><text x="0" y="12">${opts.fmt(max)}</text><text x="0" y="${CH}">0</text>
+    ${vals.map((v, i) => { const h = Math.max(v.v ? 3 : 0, v.v / max * (CH - 10)), x = 34 + i * bw; return `<g data-tip="${esc(v.tip)}"><rect x="${x}" y="0" width="${bw}" height="${CH}" fill="transparent"/><rect x="${x + 1}" y="${CH - h}" width="${Math.max(2, bw - 2)}" height="${h}" rx="${Math.min(4, bw / 3)}" fill="${v.hot ? 'var(--accInk)' : 'color-mix(in srgb, var(--accInk) 55%, var(--surf))'}"/></g>`; }).join('')}
+    ${ref}${vals.map((v, i) => v.lab ? `<text x="${34 + i * bw + bw / 2}" y="${CH + 15}" text-anchor="middle">${v.lab}</text>` : '').join('')}</svg>`;
+}
+function loadCard(range, W) {
+  const ks = daysBack(Math.min(range, 28)), vals = ks.map((k, i) => { const l = Math.round(load(k) * 100), d = parseKey(k); return { v: l, hot: l >= 85, tip: `${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MC[d.getMonth()]} · charge ${l} %`, lab: ks.length <= 7 || i % 7 === 0 ? d.getDate() + ' ' + MC[d.getMonth()] : '' }; });
+  const avg = Math.round(vals.reduce((a, v) => a + v.v, 0) / vals.length), over = vals.filter(v => v.hot).length;
+  const byWd = [0, 0, 0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0, 0, 0]; daysBack(range).forEach(k => { const w = parseKey(k).getDay(); byWd[w] += load(k); cnt[w]++; });
+  const top = byWd.map((v, i) => [cnt[i] ? v / cnt[i] : 0, i]).sort((a, b) => b[0] - a[0])[0];
+  return `<h2>Charge de travail</h2><div class="row small ink2" style="gap:14px"><span><b class="num" style="font-size:20px;color:var(--ink)">${avg} %</b> en moyenne</span><span><b style="color:var(--ink)">${over}</b> jour(s) au-dessus de 85 %</span><span>Jour le plus chargé : <b style="color:var(--ink)">${JOURSL[top[1]]}</b></span></div>
+    ${barChart(vals, W, { aria: 'Charge de travail par jour', fmt: v => v + ' %', min: 100, ref: 85, refLabel: 'seuil 85 %' })}<p class="muted small" style="margin:0">Charge = temps planifié (tâches et trajets) par rapport à ton temps disponible de la journée.</p>`;
+}
+function sleepCard(range, W) {
+  const ks = daysBack(Math.min(range, 28)).map(k => key(addDays(parseKey(k), -1))), sl = ks.map(sleepOf);
+  const avg = sl.reduce((a, b) => a + b, 0) / sl.length, short = sl.filter(x => x < 420).length;
+  const beds = ks.map(BEDk), mb = beds.reduce((a, b) => a + b, 0) / beds.length, sd = Math.round(Math.sqrt(beds.reduce((a, b) => a + (b - mb) ** 2, 0) / beds.length));
+  const vals = ks.map((k, i) => { const d = parseKey(k); return { v: sl[i], hot: sl[i] < 420, tip: `Nuit du ${d.getDate()} ${MC[d.getMonth()]} · ${dur(sl[i])} (coucher ${hm(BEDk(k) % 1440)})`, lab: ks.length <= 7 || i % 7 === 0 ? d.getDate() + ' ' + MC[d.getMonth()] : '' }; });
+  return `<h2>Sommeil</h2><div class="row small ink2" style="gap:14px"><span><b class="num" style="font-size:20px;color:var(--ink)">${dur(Math.round(avg))}</b> par nuit</span><span><b style="color:var(--ink)">${short}</b> nuit(s) de moins de 7 h</span><span>Régularité du coucher : <b style="color:var(--ink)">${sd <= 15 ? 'très régulière' : sd <= 45 ? 'assez régulière' : 'irrégulière'}</b></span></div>
+    ${barChart(vals, W, { aria: 'Durée de sommeil par nuit', fmt: v => Math.round(v / 60) + ' h', min: 540, ref: 420, refLabel: '7 h' })}<p class="muted small" style="margin:0">D’après tes horaires de lever et de coucher (Réglages et modifications jour par jour). Les nuits courtes sont mises en avant.</p>`;
+}
+function catTable(byCat, total, done, planned) {
+  if (!byCat.length) return '';
+  return `<table class="data"><thead><tr><th>Catégorie</th><th class="n">Réalisé</th><th class="n">Part</th><th class="n">Tâches</th><th class="n">Moy. / tâche</th></tr></thead><tbody>${byCat.map(x => { const n = done.filter(t => t.cat === x.c.id).length; return `<tr><td><span class="dot" style="background:${x.c.color}"></span> ${esc(x.c.name)}</td><td class="n">${dur(x.m)}</td><td class="n">${Math.round(x.m / Math.max(1, total) * 100)} %</td><td class="n">${n}</td><td class="n">${dur(Math.round(x.m / Math.max(1, n)))}</td></tr>`; }).join('')}</tbody></table>`;
+}
+function bilanCard(range, from, T, done, total, byCat, fams) {
+  const prevFrom = key(addDays(parseKey(from), -range)), prevTo = key(addDays(parseKey(from), -1));
+  const prev = doneIn(prevFrom, prevTo).reduce((a, t) => a + (t.real || (t.allDay ? 0 : t.dur)), 0);
+  const delta = prev ? Math.round((total - prev) / prev * 100) : null;
+  const ks = daysBack(range), avgLoad = Math.round(ks.reduce((a, k) => a + load(k), 0) / ks.length * 100);
+  const sl = ks.map(k => sleepOf(key(addDays(parseKey(k), -1)))), avgSl = sl.reduce((a, b) => a + b, 0) / sl.length;
+  const shortCount = sl.filter(x => x < 420).length, under = fams.filter(f => f.gap > 0.15)[0], over = fams.filter(f => f.gap < -0.15)[0];
+  const lines = [];
+  lines.push(`Tu as réalisé <b>${dur(total)}</b> de travail sur ${range === 84 ? '12 semaines' : range + ' jours'}${delta != null ? `, soit <b>${delta >= 0 ? '+' : ''}${delta} %</b> par rapport à la période précédente` : ''}.`);
+  if (byCat[0]) lines.push(`Ta catégorie principale est <b>${esc(byCat[0].c.name)}</b> (${Math.round(byCat[0].m / Math.max(1, total) * 100)} % de ton temps)${byCat[1] ? `, devant ${esc(byCat[1].c.name)}` : ''}.`);
+  lines.push(`Ta charge moyenne est de <b>${avgLoad} %</b>${avgLoad >= 85 ? ' : c’est élevé, pense à alléger certaines journées' : avgLoad < 40 ? ' : il te reste de la marge' : ' : un bon équilibre'}.`);
+  lines.push(`Tu dors en moyenne <b>${dur(Math.round(avgSl))}</b> par nuit${shortCount ? `, avec ${shortCount} nuit(s) de moins de 7 h` : ''}.`);
+  if (under) lines.push(`Tu sous-estimes surtout « ${esc(under.title)} » (<b>+${Math.round(under.gap * 100)} %</b>) : Tempo prévoit déjà plus de temps pour cette tâche.`);
+  if (over) lines.push(`« ${esc(over.title)} » te prend moins de temps que prévu (${Math.round(over.gap * 100)} %).`);
+  return `<section class="card col bilan" style="gap:8px;margin-bottom:16px"><h2>Bilan</h2><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px" class="ink2">${lines.map(l => `<li>${l}</li>`).join('')}</ul></section>`;
+}
 function vStats() {
   const range = S.statsRange, T = TODAY(), from = key(addDays(new Date(), -(range - 1)));
   const done = doneIn(from, T), planned = S.tasks.filter(t => !t.rec && t.date >= from && t.date <= T);
@@ -601,9 +721,12 @@ function vStats() {
   const rate = planned.length ? Math.round(done.length / planned.length * 100) : 0;
   return `<div class="top"><h1>${tr('stats')}</h1><div class="seg ml" role="group" aria-label="Période">${[[7, '7 jours'], [30, '30 jours'], [84, '12 semaines']].map(([v, l]) => `<button data-act="range" data-v="${v}" aria-pressed="${range === v}">${l}</button>`).join('')}</div></div>
   <div class="row">${[[dur(total), 'de travail réalisé'], [done.length, 'tâches terminées'], [rate + ' %', 'des tâches prévues faites'], [withReal.length ? Math.round(ok / withReal.length * 100) + ' %' : '–', 'd’estimations justes (à 15 % près)']].map(([n, l]) => `<section class="card stat" style="flex:1 1 180px"><span class="num">${n}</span><span class="muted">${l}</span></section>`).join('')}</div>
+  ${bilanCard(range, from, T, done, total, byCat, fams)}
   <div class="grid2">
-    <section class="card col" style="gap:10px"><h2>Où passe ton temps</h2>${catChart}</section>
+    <section class="card col" style="gap:10px"><h2>Où passe ton temps</h2>${catChart}${catTable(byCat, total, done, planned)}</section>
     <section class="card col" style="gap:10px"><h2>Heures par semaine</h2>${weekChart}</section>
+    <section class="card col" style="gap:10px">${loadCard(range, W)}</section>
+    <section class="card col" style="gap:10px">${sleepCard(range, W)}</section>
     <section class="card col full" style="gap:10px"><div class="top"><h2>Estimé ou réel : où tu te trompes</h2><span class="muted small ml">en moyenne par type de tâche</span></div>${gapChart}
       ${fams.length ? `<details><summary class="small muted" style="cursor:pointer">Voir le tableau</summary><table class="data" style="margin-top:8px"><thead><tr><th>Tâche</th><th class="n">Fois</th><th class="n">Prévu</th><th class="n">Réel</th><th class="n">Écart</th></tr></thead><tbody>${fams.map(f => `<tr><td>${esc(f.title)}</td><td class="n">${f.n}</td><td class="n">${dur(f.est / f.n)}</td><td class="n">${dur(f.real / f.n)}</td><td class="n">${f.gap >= 0 ? '+' : '−'}${Math.round(Math.abs(f.gap) * 100)} %</td></tr>`).join('')}</tbody></table></details>` : ''}</section>
   </div>`;
@@ -618,7 +741,7 @@ function openTask(pre) {
   const t = pre.id ? findTask(pre.id) : null, master = t && (t.occ || t.parent) ? findTask(t.master || t.parent) : t && t.rec ? t : null;
   const defRem = String(S.notif.def ?? '15');
   M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, allDay: !!t.allDay, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', lieu: t.lieu, geo: t.geo || null, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
-    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, lieu: '', geo: null, trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '30/5' };
+    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, lieu: '', geo: null, trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '0/0' };
   if (!t) { const p = M.title && proposed(M.title, M.d); if (p && !pre.d) M.d = p.v; if (M.mat == null) M.mat = firstFree(M.mday, M.d); }
   renderModal();
 }
@@ -658,17 +781,20 @@ function taskModal() {
       ${choice('Jusqu’à quand ?', 'runtil', r.until ? 'date' : 'never', [{ v: 'never', t: 'Sans fin', d: 'Se répète toujours' }, { v: 'date', t: 'Jusqu’à une date', d: 'S’arrête au jour choisi' }])}
       ${r.until ? datef('ruid', r.until, v => { r.until = v < M.mday ? M.mday : v; renderModal(); }) : ''}
       <span class="muted small">À partir du ${parseKey(M.mode === 'manual' ? M.mday : (pick ? pick.k : M.mday)).getDate()} ${MOIS[parseKey(M.mode === 'manual' ? M.mday : (pick ? pick.k : M.mday)).getMonth()]} · ${esc(recLabel(r))}</span></div>` : ''}
-    <div class="row" style="gap:10px"><div class="f" style="flex:1 1 200px">Rappel${sel('mrem', M.reminders, REM, v => { M.reminders = v; renderModal(); })}</div><div class="f" style="flex:1 1 200px">Séquence de travail${sel('mseq', M.seq, [{ v: '30/5', label: '30 min · 5 min de pause' }, { v: '25/5', label: '25 · 5' }, { v: '50/10', label: '50 · 10' }, { v: '0/0', label: 'Sans séquence' }], v => { M.seq = v; renderModal(); })}</div></div>
+    <div class="f">Rappels <span class="muted small">(autant que tu veux)</span><div class="chips" role="group" aria-label="Rappels">${[...new Set([...REM_PRESETS, ...remArr()])].sort((a, b) => a - b).map(m => `<button type="button" data-act="mremt" data-v="${m}" aria-pressed="${remArr().includes(m)}">${remLabel(m)}</button>`).join('')}</div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:nowrap"><input class="inp" data-live="remn" type="number" inputmode="numeric" min="1" max="99" value="${M.remN || 45}" style="width:76px" aria-label="Durée du rappel">${sel('remu', M.remU || 'min', [{ v: 'min', label: 'minutes avant' }, { v: 'h', label: 'heures avant' }, { v: 'j', label: 'jours avant' }], v => { M.remU = v; renderModal(); })}<button type="button" class="btn" data-act="mremadd">Ajouter</button></div></div>
+    <div class="row" style="gap:10px"><div class="f" style="flex:1 1 200px">Séquence de travail${sel('mseq', M.seq, [{ v: '30/5', label: '30 min · 5 min de pause' }, { v: '25/5', label: '25 · 5' }, { v: '50/10', label: '50 · 10' }, { v: '0/0', label: 'Sans séquence' }], v => { M.seq = v; renderModal(); })}</div></div>
     <div class="row" style="gap:10px"><div class="f adr" style="flex:2 1 180px"><label for="lieuIn">Adresse (facultatif)</label><input id="lieuIn" class="inp" data-live="lieu" maxlength="120" value="${esc(M.lieu)}" placeholder="Tape une adresse, ex. 10 rue de la Paix Lyon" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="adrList"><div id="adrList" class="adrlist" role="listbox" hidden></div>${M.geo ? '<span class="small link">✓ Adresse précise : Waze ira au bon endroit</span>' : ''}</div><label class="f" style="flex:1 1 100px">Trajet (min)<input class="inp" data-live="trajet" type="number" inputmode="numeric" min="0" max="240" step="5" value="${M.trajet}"></label></div>
     ${M.allDay ? '' : choice('Quand la faire ?', 'mmode', M.mode, [{ v: 'sugg', t: 'Tempo me propose', d: 'Les meilleurs créneaux libres' }, { v: 'manual', t: 'Je choisis moi-même', d: 'Le jour et l’heure de mon choix' }])}
     ${M.mode === 'sugg' ? `<div class="col" style="gap:8px">${sl.map((s, i) => `<button type="button" class="slot" data-act="mpick" data-i="${i}" aria-pressed="${i === M.pick}"><b>${dayLabel(s.k)} ${hm(s.s)} → ${hm(s.s + M.d)}</b>${i === 0 ? ' <span class="small link">· recommandé</span>' : ''}<div class="muted small">${cap(s.why)}</div></button>`).join('') || '<div class="muted">Aucun créneau libre sur 7 jours : choisis toi-même.</div>'}</div>`
     : `<div class="row" style="gap:10px"><div class="f" style="flex:1 1 220px">Jour${datef('mday', M.mday, v => { M.mday = v; renderModal(); })}</div>${M.allDay ? '' : `<div class="f" style="flex:1 1 160px">Heure${sel('mat', M.mat, timeSelOpts(M.mday, M.d, M.id), v => { M.mat = +v; renderModal(); })}</div>`}</div>${M.allDay ? '' : availStrip(M.mday, M.mat, M.d, M.id)}<div class="small" style="color:${cf ? '#EA580C' : 'var(--accInk)'}">${cf ? 'Chevauche « ' + esc(cf[3]) + ' » (' + hm(cf[0]) + '–' + hm(cf[1]) + '). Tu peux quand même planifier.' : 'Créneau libre.'}</div>`}
     <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri" ${pick ? '' : 'disabled'}>${M.id ? 'Enregistrer' : 'Planifier' + (pick ? ' ' + dayLabel(pick.k).toLowerCase() + (M.allDay ? ', toute la journée' : ' à ' + hm(pick.s)) : '')}</button></div></form>`;
 }
+function remArr() { return !M || !M.reminders || M.reminders === '0' ? [] : [...new Set(String(M.reminders).split(',').map(Number).filter(x => x > 0))].sort((a, b) => b - a).slice(0, 10); }
 function saveTaskModal(title) {
   const pick = M.mode === 'manual' ? { k: M.mday, s: M.mat } : M.slots[M.pick]; if (!pick) return;
   if (M.newCat) { const n = M.newCat.name.trim(); if (!n) { toast('Donne un nom à la nouvelle catégorie'); return; } const c = { id: uid(), name: n.slice(0, 40), color: M.newCat.color, show: true }; S.cats.push(c); M.cat = c.id; M.newCat = null; }
-  const rem = M.reminders === '0' ? [] : M.reminders.split(',').map(Number);
+  const rem = remArr();
   if (M.allDay) pick.s = WAKE();
   const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, allDay: !!M.allDay, reminders: rem, lieu: M.lieu.slice(0, 120), geo: M.lieu ? M.geo || null : null, trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
   const rec = M.recurring ? { freq: M.rec.freq, every: M.rec.every || 1, days: M.rec.freq === 'weekly' ? (M.rec.days.length ? M.rec.days : [parseKey(pick.k).getDay()]) : [], until: M.rec.until && M.rec.until >= pick.k ? M.rec.until : null } : null;
@@ -712,6 +838,14 @@ function renderModal() {
       <label class="chk small"><input type="checkbox" class="check" name="assign"> Lui confier la tâche (elle quitte mon planning une fois acceptée)</label>
       <p class="muted small" style="margin:0">${live ? 'La personne reçoit un e-mail avec un lien pour accepter ou refuser, même sans compte Tempo.' : 'Ta messagerie s’ouvre avec un message prêt, et un fichier .ics est téléchargé à joindre : il ajoute le créneau à n’importe quel agenda.'}</p>
       <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Envoyer</button></div></form>`;
+  } else if (M.kind === 'dayov') {
+    const o = M.ov, dl = dayLabel(M.k);
+    h = `<div class="modal"><div class="top"><h2>Repas et sommeil · ${esc(dl)}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
+      <p class="muted small" style="margin:0">Ces horaires ne valent que pour ce jour. Tes horaires habituels restent dans Réglages.</p>
+      <div class="set"><span class="grow">Lever</span><div style="width:130px">${sel('ovw', o.wake, timeOptions(300, 720, 15), v => { M.ov.wake = +v; renderModal(); })}</div></div>
+      ${o.meals.map((m, i) => `<div class="set"><span class="grow">${MEALS_DEF[i][2]}</span><div class="row" style="gap:8px;flex-wrap:nowrap"><div style="width:110px">${sel('ovm' + i, m.s, timeOptions(i === 0 ? 300 : i === 1 ? 600 : 1020, i === 0 ? 660 : i === 1 ? 960 : 1380, 15), v => { M.ov.meals[i].s = +v; renderModal(); })}</div><div style="width:130px">${sel('ovd' + i, m.d, [{ v: 0, label: 'Pas de repas' }, { v: 15, label: '15 min' }, { v: 30, label: '30 min' }, { v: 45, label: '45 min' }, { v: 60, label: '1 h' }, { v: 90, label: '1 h 30' }, { v: 120, label: '2 h' }], v => { M.ov.meals[i].d = +v; renderModal(); })}</div></div></div>`).join('')}
+      <div class="set"><span class="grow">Coucher</span><div style="width:130px">${sel('ovb', o.bed, timeOptions(1140, 1500, 15).map(x => ({ ...x, label: hm(x.v % 1440) })), v => { M.ov.bed = +v; renderModal(); })}</div></div>
+      <div class="row" style="gap:8px;justify-content:flex-end;margin-top:6px">${ovOf(M.k) ? '<button type="button" class="btn" data-act="ovreset">Revenir aux horaires habituels</button>' : ''}<button type="button" class="btn pri" data-act="ovsave">Enregistrer pour ce jour</button></div></div>`;
   } else if (M.kind === 'goal') {
     h = `<form class="modal" data-form="goal"><div class="top"><h2>Nouvel objectif</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Objectif<input class="inp" name="title" required maxlength="100" placeholder="Lancer mon site"></label><div class="f">Échéance${datef('gdue', M.due, v => { M.due = v; renderModal(); })}</div>
       <label class="f">Étapes, une par ligne : nom ; durée en minutes<textarea name="parts" rows="5" class="inp" maxlength="2000">${esc(M.parts)}</textarea></label>
@@ -738,12 +872,14 @@ function renderAuth() {
   let body = '';
   if (AUTH.step === 'start') body = `${API.ok ? `${API.google ? `<a class="gbtn" href="/api/auth/google" style="text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h6a5.1 5.1 0 0 1-2.2 3.4v2.8h3.6c2.1-2 3.2-4.8 3.2-8.2z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10l3.7-2.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4z"/></svg>Continuer avec Google</a>
     <div class="muted small" style="text-align:center">ou</div>` : ''}
-    <form data-form="authmail" class="col" style="gap:10px"><label class="f">E-mail<input class="inp" name="email" type="email" required maxlength="200" placeholder="prenom@exemple.fr" autocomplete="email"></label><button class="btn pri">Recevoir un lien de connexion</button></form>
+    <form data-form="authmail" class="col" style="gap:10px"><label class="f">E-mail<input class="inp" name="email" type="email" required maxlength="200" placeholder="prenom@exemple.fr" autocomplete="email"></label><button class="btn pri">Recevoir un code</button></form>
     <button class="muted small" data-act="skipauth" style="padding:8px">Essayer sans compte</button>` : `<button class="btn pri" data-act="skipauth" style="min-height:48px">Commencer</button><p class="muted small" style="margin:0">Tes données restent sur cet appareil. Tu pourras créer un compte plus tard pour les synchroniser.</p>`}`;
-  else if (AUTH.step === 'mail') body = `<div class="card">Un lien de connexion a été envoyé à <b>${esc(AUTH.email)}</b>. Ouvre-le sur cet appareil pour continuer. Pas de mot de passe à retenir. Le lien expire dans 15 minutes.</div><button class="muted small" data-act="authback">Changer d’adresse</button>`;
+  else if (AUTH.step === 'mail') body = `<div class="card">Nous avons envoyé un <b>code à 6 chiffres</b> à <b>${esc(AUTH.email)}</b>. Il est valable 10 minutes.</div>
+    <form data-form="authcode" class="col" style="gap:10px"><label class="f">Code reçu par e-mail<input class="inp codein" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••" aria-describedby="codehelp"></label><span id="codehelp" class="muted small">Pense à regarder dans les indésirables.</span><button class="btn pri">Valider</button></form>
+    <div class="row" style="gap:12px;justify-content:center"><button class="muted small" data-act="authresend">Renvoyer un code</button><button class="muted small" data-act="authback">Changer d’adresse</button></div>`;
   else body = `<form data-form="onboard" class="col" style="gap:12px"><label class="f">Prénom<input class="inp" name="name" maxlength="40" required value="${esc(S.user ? S.user.name : '')}" autocomplete="given-name"></label>
     <div class="f">Ville, pour les vacances scolaires${sel('ozone', AUTH.zone || 'A', ZONES, v => { AUTH.zone = v; renderAuth(); })}</div>
-    <label class="chk small"><input type="checkbox" class="check" name="sample" ${S.tasks.length ? '' : 'checked'}> Remplir avec un exemple pour découvrir Tempo</label>
+    <label class="chk small"><input type="checkbox" class="check" name="sample" ${S.tasks.length ? '' : 'checked'}> Découvrir d’abord avec un exemple (tu reviens à ton planning vide en un clic)</label>
     <button class="btn pri">Commencer</button></form>`;
   A.innerHTML = `<div class="auth"><div class="authc"><div class="logo" style="font-size:30px">tempo<b>.</b></div><h1 style="font-size:24px">${AUTH.step === 'onboard' ? 'Faisons connaissance' : 'Ton temps, enfin bien rangé'}</h1><p class="ink2" style="margin:0">${AUTH.step === 'onboard' ? 'Deux réponses pour régler tes vacances et ton planning.' : 'Tempo apprend combien de temps prennent vraiment tes tâches et les place au meilleur moment de ta journée.'}</p>${body}</div></div>`;
 }
@@ -776,7 +912,7 @@ async function api(path, opts = {}) {
   return data;
 }
 async function detectApi() {
-  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.ok = true; API.google = !!me.google; if (me.user) { S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email }; await pullState(); fetchInbox(); } else S.user = null; }
+  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.ok = true; API.google = !!me.google; if (me.user) { if (DEMO) return; S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email }; await pullState(); fetchInbox(); } else S.user = null; }
   catch (e) { API.ok = e.status > 0 && e.status !== 503; }
 }
 const syncable = () => { const o = { ...S }; delete o.run; delete o.sel; delete o.user; return o; };
@@ -802,12 +938,22 @@ function fireNotif(title, body, tag, lieu) {
 function checkReminders() {
   const now = new Date(), nm = nowMin(), T = TODAY(), Tm = key(addDays(now, 1));
   let changed = false;
-  for (const k of [T, Tm]) for (const t of dayTasks(k)) for (const r of (t.reminders || [])) {
+  const once = (id, fn) => { if (S.notified[id]) return; S.notified[id] = T; changed = true; fn(); };
+  if (notifOn('rappels')) for (let di = 0; di <= 3; di++) { const k = key(addDays(now, di)); for (const t of dayTasks(k)) for (const r of (t.reminders || [])) {
     if (t.status === 'faite') continue;
-    const fire = (k === T ? 0 : 1440) + t.start - (t.trajet || 0) - r, id = t.id + '|' + k + '|' + r;
-    if (nm >= fire && nm < fire + 3 && !S.notified[id]) { S.notified[id] = T; changed = true; fireNotif(t.title, `${r >= 1440 ? 'demain' : r >= 60 ? 'dans ' + r / 60 + ' h' : 'dans ' + r + ' min'} · ${hm(t.start)}${t.trajet ? ' · pars à ' + hm(t.start - t.trajet) : ''}`, id, t.lieu ? t : null); }
+    const fire = di * 1440 + t.start - (t.trajet || 0) - r, id = t.id + '|' + k + '|' + r;
+    if (nm >= fire && nm < fire + 3) once(id, () => fireNotif(t.title, `${di === 0 ? 'aujourd’hui' : di === 1 ? 'demain' : dayLabel(k).toLowerCase()} à ${hm(t.start)}${t.trajet ? ' · pars à ' + hm(t.start - t.trajet) : ''}`, id, t.lieu ? t : null));
+  } }
+  const todayT = timed(T).filter(t => t.status !== 'faite');
+  for (const t of todayT) {
+    if (notifOn('debut') && nm >= t.start && nm < t.start + 3) once('deb|' + t.id + '|' + T, () => fireNotif('C’est l’heure : ' + t.title, `${hm(t.start)} → ${hm(t.start + t.dur)}`, 'deb' + t.id));
+    if (notifOn('fin') && t.dur >= 15 && nm >= t.start + t.dur - 5 && nm < t.start + t.dur - 2) once('fin|' + t.id + '|' + T, () => fireNotif(t.title + ' se termine bientôt', 'Fin prévue à ' + hm(t.start + t.dur), 'fin' + t.id));
+    if (notifOn('depart') && t.trajet && nm >= t.start - t.trajet && nm < t.start - t.trajet + 3) once('dep|' + t.id + '|' + T, () => fireNotif('Pars maintenant : ' + t.title, `${t.lieu || ''} · ${t.trajet} min de trajet`, 'dep' + t.id, t.lieu ? t : null));
   }
-  if (nm >= 540 && !S.notified['bday|' + T]) { S.notified['bday|' + T] = T; changed = true; const k = key(addDays(now, S.notif.birthdays || 0)); S.events.filter(e => e.type === 'anniv' && e.date.slice(5) === k.slice(5)).forEach(e => fireNotif(e.title, S.notif.birthdays ? `dans ${S.notif.birthdays} jour(s)` : 'aujourd’hui', 'bday' + e.id)); }
+  if (notifOn('fin') && S.run && !S.run.paused) { const rt = findTask(S.run.id); if (rt) { const left = rt.dur * 60 - elapsed() / 1000; if (left <= 300 && left > 120) once('runfin|' + rt.id + '|' + T, () => fireNotif('Encore 5 minutes', rt.title, 'runfin')); } }
+  if (notifOn('matin') && nm >= WAKE() + 15 && nm < WAKE() + 120) once('matin|' + T, () => { const n = todayT.length; fireNotif('Ta journée', n ? `${n} tâche(s) · première à ${hm(todayT[0].start)}${allDayOn(T).length ? ' · ' + allDayOn(T).map(x => x.title).join(', ') : ''}` : 'Rien de prévu : journée libre', 'matin'); });
+  if (notifOn('retard') && nm >= 1080 && nm < 1260) { const p = pending(); if (p.length) once('retard|' + T, () => fireNotif(p.length + ' tâche(s) en retard', 'Ouvre Tempo pour les reporter en un clic', 'retard')); }
+  if (notifOn('anniv') && nm >= 540 && !S.notified['bday|' + T]) { S.notified['bday|' + T] = T; changed = true; const k = key(addDays(now, S.notif.birthdays || 0)); S.events.filter(e => e.type === 'anniv' && e.date.slice(5) === k.slice(5)).forEach(e => fireNotif(e.title, S.notif.birthdays ? `dans ${S.notif.birthdays} jour(s)` : 'aujourd’hui', 'bday' + e.id)); }
   if (changed) { const lim = key(addDays(now, -3)); for (const x in S.notified) if (S.notified[x] < lim) delete S.notified[x]; save(true); }
 }
 
@@ -876,6 +1022,17 @@ function parseQuick(q) {
 }
 
 // ---------------------------------------------------------------- exemple de planning
+// Mode exemple : une copie de démonstration séparée, tes vraies données ne sont jamais touchées.
+function enterDemo() {
+  save(true); const keep = { theme: S.theme, accent: S.accent, zone: S.zone, userName: S.userName || (S.user && S.user.name) || 'toi', a11y: S.a11y, rhythm: S.rhythm };
+  DEMO = true; STORE = DEMO_KEY; localStorage.setItem('tempo-mode', 'demo');
+  S = Object.assign(blank(), keep, { onboarded: true }); loadSample(); S.sel = null; save(true); location.hash = 'dashboard'; render(); toast('Mode exemple : explore librement, rien ne touche ton planning');
+}
+function exitDemo() {
+  DEMO = false; STORE = REAL; localStorage.removeItem('tempo-mode'); localStorage.removeItem(DEMO_KEY);
+  try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(REAL)) || {}); } catch (e) { S = blank(); }
+  if (API.ok && S.user) pullState(); location.hash = 'dashboard'; render(); toast('Retour à ton planning');
+}
 function loadSample() {
   const t = new Date(), T = key(t), k = o => key(addDays(t, o)), n = nowMin();
   const C = { pro: 'pro', perso: 'perso', sport: 'sport' };
@@ -902,6 +1059,7 @@ function loadSample() {
     { id: uid(), title: 'Séminaire équipe', date: k(3), end: k(5), type: 'periode' }, { id: uid(), title: 'Congés d’été', date: (y + 1) + '-07-26', end: (y + 1) + '-08-06', type: 'conge' });
   const hab = (name, p) => { const days = {}; for (let i = 1; i <= 20; i++) if (p(i)) days[k(-i)] = true; return { id: uid(), name, days }; };
   S.habits.push(hab('Lecture 20 min', i => i % 5 !== 0), hab('Sport', i => i % 2 === 1 || i < 4), hab('Méditation', i => i < 6));
+  S.dayOv = { [k(-2)]: { bed: 1470 }, [k(-5)]: { bed: 1440 }, [k(-1)]: { wake: 540 }, [k(-9)]: { bed: 1500 }, [k(-16)]: { bed: 1455 } };
   S.goals.push({ id: uid(), title: 'Préparer le salon pro', due: k(30), parts: [['Réserver le stand', 30], ['Concevoir le kakémono', 90], ['Imprimer les flyers', 30], ['Préparer la démo', 120]].map(([t, d]) => ({ id: uid(), t, d, taskId: null })) });
 }
 
@@ -937,7 +1095,7 @@ const VIEWS = { dashboard: vDashboard, journee: vJournee, semaine: vSemaine, moi
 const ICONS = { dashboard: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', journee: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', semaine: 'M4 5h16v15H4zM4 10h16M9 5v15M15 5v15', mois: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', annee: 'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z', stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2', plus: 'M5 12h.01M12 12h.01M19 12h.01' };
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`;
 function view() { const h = location.hash.slice(1); return VIEWS[h] ? h : 'dashboard'; }
-let lastView = null;
+let lastView = null, FRISE_AUTO = null;
 function render() {
   const v = view();
   for (const k in SEL) delete SEL[k];
@@ -947,7 +1105,9 @@ function render() {
   $('#meBox').innerHTML = S.user ? `<span class="av">${esc((S.user.name || '?')[0].toUpperCase())}</span><span style="flex:1;overflow:hidden"><b style="display:block">${esc(S.user.name)}</b><span class="muted small" style="overflow:hidden;text-overflow:ellipsis;display:block">${esc(S.user.email)}</span></span>` : `<span class="av">?</span><span class="small">${API.ok ? 'Sans compte · <b class="link">Créer un compte</b>' : 'Mode local · <b class="link">Réglages</b>'}</span>`;
   $('#avM').textContent = S.user ? (S.user.name || '?')[0].toUpperCase() : '?';
   $('#lblTheme').textContent = tr('theme');
-  $('#main').innerHTML = SHARED ? vShared() : VIEWS[v]();
+  const oldFr = $('#main .frise'), keepFr = oldFr && FRISE_AUTO != null && Math.abs(oldFr.scrollLeft - FRISE_AUTO) > 2 ? oldFr.scrollLeft : null;
+  $('#main').innerHTML = (DEMO && !SHARED ? `<div class="demobar" role="status"><span><b>Mode exemple</b> · ces données sont fictives, ton vrai planning est à l’abri.</span><button class="btn sm pri" data-act="exitdemo">Revenir à mon planning</button></div>` : '') + (SHARED ? vShared() : VIEWS[v]());
+  const fr = $('#main .frise'); if (fr) { if (keepFr != null) fr.scrollLeft = keepFr; else { const nw = fr.querySelector('.now'); fr.scrollLeft = nw ? Math.max(0, nw.offsetLeft - fr.clientWidth * 0.3) : 0; FRISE_AUTO = fr.scrollLeft; } }
   applyTheme(); renderAuth();
   if (M) renderModal();
   if (lastView !== v) { lastView = v; document.title = (v === 'dashboard' ? '' : tr(v) + ' · ') + 'Tempo'; }
@@ -1022,6 +1182,14 @@ document.addEventListener('click', e => {
     case 'mimp': M.importance = +el.dataset.v; renderModal(); return;
     case 'men': M.energy = el.dataset.v; M.pick = 0; renderModal(); return;
     case 'adrpick': { clearTimeout(adrT); adrSeq++; const a = ADR[+el.dataset.i]; if (!a || !M) return; M.lieu = a.label; M.geo = [a.lat, a.lon]; if (!M.trajet) M.trajet = 15; ADR = []; renderModal(); return; }
+    case 'mremt': { const v = +el.dataset.v, a = remArr(); M.reminders = (a.includes(v) ? a.filter(x => x !== v) : [...a, v]).join(',') || '0'; renderModal(); return; }
+    case 'mremadd': { const n = clamp(Math.round(+M.remN || 45), 1, 99), m = n * ({ min: 1, h: 60, j: 1440 }[M.remU || 'min']); const a = remArr(); if (a.length >= 10) { toast('10 rappels au maximum'); return; } if (!a.includes(m)) M.reminders = [...a, m].join(','); renderModal(); return; }
+    case 'ntype': { S.notif.types = { ...(S.notif.types || {}), [el.dataset.k]: !notifOn(el.dataset.k) }; save(); render(); return; }
+    case 'dayov': { const k = el.dataset.k; M = { kind: 'dayov', k, ov: { wake: WAKEk(k), bed: BEDk(k), meals: mealsCfg(k).map(m => ({ ...m })) } }; renderModal(); return; }
+    case 'ovsave': { const o = M.ov, base = mealsCfg(), same = o.meals.every((m, i) => m.s === base[i].s && m.d === base[i].d); S.dayOv = { ...(S.dayOv || {}) }; const v = {}; if (!same) v.meals = o.meals; if (o.wake !== WAKE()) v.wake = o.wake; if (o.bed !== BED()) v.bed = o.bed; if (Object.keys(v).length) S.dayOv[M.k] = v; else delete S.dayOv[M.k]; const lim = key(addDays(new Date(), -120)); for (const x in S.dayOv) if (x < lim) delete S.dayOv[x]; toast('Horaires modifiés pour ' + dayLabel(M.k).toLowerCase()); closeModal(); save(); render(); return; }
+    case 'ovreset': { S.dayOv = { ...(S.dayOv || {}) }; delete S.dayOv[M.k]; toast('Horaires habituels rétablis'); closeModal(); save(); render(); return; }
+    case 'daymode': S.dayMode = el.dataset.v; save(); render(); return;
+    case 'mvup': case 'mvdn': moveInList(S.day, el.dataset.id, a === 'mvup' ? -1 : 1); return;
     case 'mmov': M.movable = !M.movable; renderModal(); return;
     case 'mallday': M.allDay = !M.allDay; if (M.allDay) { M.mode = 'manual'; M.movable = false; } renderModal(); return;
     case 'mrec': M.recurring = !M.recurring; if (M.recurring && M.mode === 'sugg') M.mode = 'manual'; renderModal(); return;
@@ -1052,11 +1220,13 @@ document.addEventListener('click', e => {
     case 'notifperm': Notification.requestPermission().then(() => render()); return;
     case 'ics': download('tempo.ics', buildIcs('all', [], 'Tempo'), 'text/calendar'); return;
     case 'exportjson': download('tempo-sauvegarde-' + TODAY() + '.json', JSON.stringify(syncable(), null, 1), 'application/json'); return;
-    case 'sample': confirmBox('Charger l’exemple ?', 'Des tâches, événements et habitudes d’exemple s’ajoutent à ton planning. Tu pourras les supprimer.', [{ label: 'Annuler' }, { label: 'Charger', pri: true, fn: () => { loadSample(); save(); render(); toast('Exemple chargé'); } }]); return;
+    case 'sample': enterDemo(); return;
+    case 'exitdemo': exitDemo(); return;
     case 'wipe': confirmBox('Effacer toutes les données ?', 'Toutes tes tâches, catégories et réglages seront supprimés de cet appareil. Pense à télécharger une sauvegarde avant.', [{ label: 'Annuler' }, { label: 'Tout effacer', pri: true, fn: () => { localStorage.removeItem(STORE); S = blank(); AUTH = { step: 'start' }; render(); } }]); return;
     case 'login': S.onboarded = false; AUTH = { step: 'start' }; renderAuth(); return;
     case 'logout': api('/auth/logout', { method: 'POST', body: '{}' }).catch(() => { }).finally(() => { S.user = null; save(true); render(); toast('Déconnecté. Tes données restent sur cet appareil.'); }); return;
     case 'authback': AUTH = { step: 'start' }; renderAuth(); return;
+    case 'authresend': api('/auth/magic', { method: 'POST', body: JSON.stringify({ email: AUTH.email }) }).then(() => toast('Nouveau code envoyé'), err => toast(err.message || 'Envoi impossible')); return;
     case 'skipauth': AUTH = { step: 'onboard' }; renderAuth(); return;
     default: return;
   }
@@ -1069,11 +1239,17 @@ document.addEventListener('change', e => {
   else if (a === 'fcat') catOf(el.dataset.id).show = el.checked;
   else if (a === 'filt') S.filters[el.dataset.f] = el.checked;
   else if (a === 'importics' || a === 'importjson') { const f = el.files[0]; if (!f) return; if (f.size > 5e6) { toast('Fichier trop lourd (5 Mo maximum)'); return; } f.text().then(a === 'importics' ? importIcs : importJson); el.value = ''; return; }
-  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') { if (el.value !== M.lieu) { M.lieu = el.value; M.geo = null; } } else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); return; }
+  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') { if (el.value !== M.lieu) { M.lieu = el.value; M.geo = null; } } else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); else if (l === 'remn') M.remN = el.value; return; }
   else return;
   save(); render();
 });
+let DRAG = null;
+document.addEventListener('dragstart', e => { const li = e.target.closest && e.target.closest('[data-drag]'); if (!li) return; DRAG = li.dataset.drag; e.dataTransfer.effectAllowed = 'move'; li.classList.add('dragging'); });
+document.addEventListener('dragend', () => { DRAG = null; document.querySelectorAll('.dli.dragging,.dli.over').forEach(x => x.classList.remove('dragging', 'over')); });
+document.addEventListener('dragover', e => { const li = DRAG && e.target.closest && e.target.closest('[data-drag]'); if (!li) return; e.preventDefault(); document.querySelectorAll('.dli.over').forEach(x => x.classList.remove('over')); if (li.dataset.drag !== DRAG) li.classList.add('over'); });
+document.addEventListener('drop', e => { const li = DRAG && e.target.closest && e.target.closest('[data-drag]'); if (!li) return; e.preventDefault(); const from = DRAG; DRAG = null; if (li.dataset.drag !== from) swapTasks(S.day, from, li.dataset.drag); });
 document.addEventListener('input', e => {
+  if (e.target.closest && e.target.closest('.popsearch') && POP) { const q = e.target.value.trim().toLowerCase(); POP.el.querySelectorAll('.opt').forEach(o => o.hidden = !!q && !o.textContent.toLowerCase().includes(q)); return; }
   const l = e.target.dataset.live; if (!l || !M) return;
   if (l === 'title') { M.title = e.target.value; clearTimeout(M.tm); M.tm = setTimeout(() => { if (!M) return; const p = proposed(M.title, M.d); if (p && !M.userD && p.v !== M.d) { M.d = p.v; renderModal(); } }, 500); }
   else if (l === 'cname') M.name = e.target.value;
@@ -1105,7 +1281,8 @@ document.addEventListener('submit', async e => {
   if (kind === 'goal') { const parts = f.parts.value.split('\n').map(l => l.split(';')).filter(p => p[0].trim()).slice(0, 30).map(([t, d]) => ({ id: uid(), t: t.trim().slice(0, 100), d: clamp(+d || 30, 5, 600), taskId: null })); S.goals.push({ id: uid(), title: f.title.value.trim().slice(0, 100), due: M.due, parts }); closeModal(); save(); render(); return; }
   if (kind === 'habit') { S.habits.push({ id: uid(), name: f.name.value.trim().slice(0, 60), days: {} }); closeModal(); save(); render(); return; }
   if (kind === 'authmail') { const email = f.email.value.trim(); try { await api('/auth/magic', { method: 'POST', body: JSON.stringify({ email }) }); AUTH = { step: 'mail', email }; renderAuth(); } catch (err) { toast(err.message || 'Envoi impossible pour le moment'); } return; }
-  if (kind === 'onboard') { const name = cap(f.name.value.trim().slice(0, 40)); if (S.user) S.user.name = name; S.userName = name; S.zone = AUTH.zone || S.zone; if (f.sample.checked && !S.tasks.length) loadSample(); S.onboarded = true; AUTH = { step: 'done' }; save(); render(); toast('Bienvenue ' + name + ' ! Ton planning est prêt.'); return; }
+  if (kind === 'authcode') { const code = f.code.value.replace(/\D/g, ''); if (code.length !== 6) { toast('Le code contient 6 chiffres'); return; } try { const r = await api('/auth/code', { method: 'POST', body: JSON.stringify({ email: AUTH.email, code, name: S.userName || '' }) }); S.user = { name: r.user.name || r.user.email.split('@')[0], email: r.user.email }; AUTH = { step: S.onboarded ? 'done' : 'onboard' }; await pullState(); fetchInbox(); save(); render(); toast('Adresse confirmée, tu es connecté(e)'); } catch (err) { toast(err.message || 'Code refusé'); } return; }
+  if (kind === 'onboard') { const name = cap(f.name.value.trim().slice(0, 40)); if (S.user) S.user.name = name; S.userName = name; S.zone = AUTH.zone || S.zone; S.onboarded = true; AUTH = { step: 'done' }; save(); if (f.sample.checked) { enterDemo(); return; } render(); toast('Bienvenue ' + name + ' ! Ton planning est prêt.'); return; }
 });
 document.addEventListener('keydown', e => {
   if (popKey(e)) return;

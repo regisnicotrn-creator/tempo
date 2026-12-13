@@ -98,16 +98,32 @@ export async function onRequest(ctx) {
 
     if (path === '/me' && method === 'GET') { const u = await currentUser(env, req); return json({ user: u ? { email: u.email, name: u.name } : null, google: !!env.GOOGLE_CLIENT_ID }); }
 
+    // Connexion / création de compte par e-mail : code à 6 chiffres valable 10 minutes, 5 essais au maximum.
     if (path === '/auth/magic' && method === 'POST') {
       const { email } = await readJson(req); const e = String(email || '').trim().toLowerCase();
       if (!EMAIL_RE.test(e)) return err(400, 'Adresse e-mail invalide');
       const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM magic_tokens WHERE (email = ? OR ip = ?) AND created_at > ?').bind(e, ip, now() - 15 * 60e3).first();
       if (recent && recent.n >= 5) return err(429, 'Trop de demandes, réessaie dans quelques minutes');
-      const tok = randomToken();
-      await env.DB.prepare('INSERT INTO magic_tokens (token_hash, email, ip, expires_at, created_at) VALUES (?, ?, ?, ?, ?)').bind(await sha256(tok), e, ip, now() + 15 * 60e3, now()).run();
-      const link = `${appUrl}/api/auth/verify?t=${tok}`;
-      await sendMail(env, e, 'Ton lien de connexion Tempo', mailLayout('Connexion à Tempo', 'Clique sur le bouton pour te connecter. Le lien est valable 15 minutes et ne sert qu’une fois.', 'Me connecter', link), `Connexion à Tempo : ${link}\nLien valable 15 minutes.`);
+      const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000, code = String(n).padStart(6, '0');
+      await env.DB.prepare('UPDATE magic_tokens SET used = 1 WHERE email = ? AND used = 0').bind(e).run();
+      const salt = randomToken(12); // le code n'est stocké que haché, avec un sel
+      await env.DB.prepare('INSERT INTO magic_tokens (token_hash, email, ip, expires_at, created_at, attempts, salt) VALUES (?, ?, ?, ?, ?, 0, ?)').bind(await sha256(salt + ':' + e + ':' + code), e, ip, now() + 10 * 60e3, now(), salt).run();
+      try {
+        await sendMail(env, e, `${code} est ton code Tempo`, mailLayout('Ton code de connexion', `Saisis ce code dans Tempo pour confirmer ton adresse :<div style="font-size:34px;letter-spacing:8px;font-weight:700;color:#E8ECF1;margin:18px 0;font-family:monospace">${code}</div>Il est valable 10 minutes. Ne le communique à personne.`), `Ton code Tempo : ${code} (valable 10 minutes).`);
+      } catch (x) { await env.DB.prepare('DELETE FROM magic_tokens WHERE email = ? AND salt = ?').bind(e, salt).run(); throw x; }
       return json({ ok: true });
+    }
+    if (path === '/auth/code' && method === 'POST') {
+      const body = await readJson(req); const e = String(body.email || '').trim().toLowerCase(), code = String(body.code || '').replace(/\D/g, '');
+      if (!EMAIL_RE.test(e) || code.length !== 6) return err(400, 'Code invalide');
+      const row = await env.DB.prepare('SELECT rowid AS id, token_hash, salt, attempts FROM magic_tokens WHERE email = ? AND used = 0 AND expires_at > ? ORDER BY created_at DESC LIMIT 1').bind(e, now()).first();
+      if (!row) return err(400, 'Code expiré : demande un nouveau code');
+      if (row.attempts >= 5) { await env.DB.prepare('UPDATE magic_tokens SET used = 1 WHERE rowid = ?').bind(row.id).run(); return err(429, 'Trop d’essais : demande un nouveau code'); }
+      if (await sha256(row.salt + ':' + e + ':' + code) !== row.token_hash) { await env.DB.prepare('UPDATE magic_tokens SET attempts = attempts + 1 WHERE rowid = ?').bind(row.id).run(); return err(400, `Code incorrect (${4 - row.attempts} essai(s) restant(s))`); }
+      await env.DB.prepare('UPDATE magic_tokens SET used = 1 WHERE rowid = ?').bind(row.id).run();
+      const name = String(body.name || '').trim().slice(0, 40);
+      const u = await userByEmail(env, e, name || undefined);
+      return json({ ok: true, user: { email: u.email, name: u.name } }, 200, { 'Set-Cookie': await createSession(env, u.id) });
     }
     if (path === '/auth/verify' && method === 'GET') {
       const tok = url.searchParams.get('t') || '';
