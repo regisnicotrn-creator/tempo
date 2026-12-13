@@ -128,27 +128,27 @@ export async function onRequest(ctx) {
     if (path === '/auth/verify' && method === 'GET') {
       const tok = url.searchParams.get('t') || '';
       const row = await env.DB.prepare('SELECT email FROM magic_tokens WHERE token_hash = ? AND expires_at > ? AND used = 0').bind(await sha256(tok), now()).first();
-      if (!row) return Response.redirect(appUrl + '/#reglages', 302);
+      if (!row) return Response.redirect(appUrl + '/app/#reglages', 302);
       await env.DB.prepare('UPDATE magic_tokens SET used = 1 WHERE token_hash = ?').bind(await sha256(tok)).run();
       const u = await userByEmail(env, row.email);
-      return new Response(null, { status: 302, headers: { Location: appUrl + '/#connecte', 'Set-Cookie': await createSession(env, u.id) } });
+      return new Response(null, { status: 302, headers: { Location: appUrl + '/app/#connecte', 'Set-Cookie': await createSession(env, u.id) } });
     }
     if (path === '/auth/google' && method === 'GET') {
-      if (!env.GOOGLE_CLIENT_ID) return Response.redirect(appUrl + '/#reglages', 302);
+      if (!env.GOOGLE_CLIENT_ID) return Response.redirect(appUrl + '/app/#reglages', 302);
       const state = randomToken(16);
       const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: appUrl + '/api/auth/google/callback', response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account' });
       return new Response(null, { status: 302, headers: { Location: 'https://accounts.google.com/o/oauth2/v2/auth?' + q, 'Set-Cookie': setCookie('__Host-tempo-oauth', state, 600) } });
     }
     if (path === '/auth/google/callback' && method === 'GET') {
       const state = url.searchParams.get('state'), code = url.searchParams.get('code');
-      if (!state || state !== getCookie(req, '__Host-tempo-oauth') || !code) return Response.redirect(appUrl + '/#reglages', 302);
+      if (!state || state !== getCookie(req, '__Host-tempo-oauth') || !code) return Response.redirect(appUrl + '/app/#reglages', 302);
       const tr = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: appUrl + '/api/auth/google/callback', grant_type: 'authorization_code' }) });
-      if (!tr.ok) return Response.redirect(appUrl + '/#reglages', 302);
+      if (!tr.ok) return Response.redirect(appUrl + '/app/#reglages', 302);
       const { access_token } = await tr.json();
       const ui = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + access_token } }).then(r => r.json());
-      if (!ui.email || !ui.email_verified) return Response.redirect(appUrl + '/#reglages', 302);
+      if (!ui.email || !ui.email_verified) return Response.redirect(appUrl + '/app/#reglages', 302);
       const u = await userByEmail(env, ui.email, ui.given_name || ui.name, ui.sub);
-      const h = new Headers({ Location: appUrl + '/#connecte' });
+      const h = new Headers({ Location: appUrl + '/app/#connecte' });
       h.append('Set-Cookie', await createSession(env, u.id)); h.append('Set-Cookie', setCookie('__Host-tempo-oauth', '', 0));
       return new Response(null, { status: 302, headers: h });
     }
@@ -211,7 +211,7 @@ export async function onRequest(ctx) {
       if (n && n.n >= 30) return err(429, 'Trop de partages aujourd’hui');
       const tok = randomToken(), id = randomToken(12);
       await env.DB.prepare('INSERT INTO shares (id, owner_id, token_hash, email, scope, cats, created_at, revoked) VALUES (?, ?, ?, ?, ?, ?, ?, 0)').bind(id, user.id, await sha256(tok), e, scope, JSON.stringify(cl), now()).run();
-      const link = `${appUrl}/#partage=${tok}`, what = scope === 'busy' ? 'ses créneaux occupés' : scope === 'cats' ? 'une partie de son planning' : 'son planning';
+      const link = `${appUrl}/app/#partage=${tok}`, what = scope === 'busy' ? 'ses créneaux occupés' : scope === 'cats' ? 'une partie de son planning' : 'son planning';
       const mailed = await sendMail(env, e, `${user.name} partage ${what} avec toi`, mailLayout(`${user.name} partage ${what}`, 'Tu peux le consulter à tout moment, en lecture seule, avec ce lien personnel. Ne le transfère pas.', 'Voir le planning', link), `${user.name} partage ${what} avec toi : ${link}`).then(() => true, () => false);
       return json({ ok: true, id, link, mailed });
     }
@@ -227,7 +227,7 @@ export async function onRequest(ctx) {
       await env.DB.prepare('INSERT INTO invites (id, token_hash, sender_id, to_email, payload, assign, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, await sha256(tok), user.id, e, JSON.stringify(task), body.assign ? 1 : 0, 'pending', now()).run();
       const rcpt = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(e).first();
       if (rcpt) await env.DB.prepare('INSERT INTO inbox (id, user_id, invite_id, token, payload, from_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(randomToken(12), rcpt.id, id, tok, JSON.stringify(task), user.name, now()).run();
-      const link = `${appUrl}/#invitation=${tok}`, d = pk(task.date);
+      const link = `${appUrl}/app/#invitation=${tok}`, d = pk(task.date);
       const when = `${d.getUTCDate()}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} à ${hm(task.start)}`;
       const mailed = await sendMail(env, e, `${user.name} te propose : ${task.title}`, mailLayout(`${user.name} te propose un créneau`, `<b style="color:#E8ECF1">${escHtml(task.title)}</b><br>${when} · ${task.dur} min${task.lieu ? '<br>' + escHtml(task.lieu) : ''}${task.msg ? `<br><br>« ${escHtml(task.msg)} »` : ''}`, 'Voir et répondre', link), `${user.name} te propose : ${task.title}, le ${when}. Réponds ici : ${link}`).then(() => true, () => false);
       return json({ ok: true, id, link, mailed });

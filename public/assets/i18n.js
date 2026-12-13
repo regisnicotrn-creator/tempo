@@ -11,6 +11,23 @@ export const EN_DATES = {
 };
 
 const exact = {
+  // dictée vocale et installation
+  'Tempo est installé': 'Tempo is installed', 'Installer Tempo': 'Install Tempo', 'Compris': 'Got it', 'Application': 'App', 'Installer': 'Install', 'Essayer': 'Try it', 'Ouvrir': 'Open',
+  'Tempo est installé sur cet appareil': 'Tempo is installed on this device', 'Installer Tempo sur cet appareil': 'Install Tempo on this device',
+  'Une icône sur ton écran d’accueil ou ton bureau, et Tempo s’ouvre comme une vraie application, même hors ligne.': 'An icon on your home screen or desktop, and Tempo opens like a real app, even offline.',
+  'Bouton micro ou touche V : « Dentiste jeudi 14 h, rappel la veille ».': 'Mic button or V key: “Dentist Thursday 2pm, remind me the day before”.',
+  'Aide, guide et questions fréquentes': 'Help, guide and FAQ',
+  'Dans Safari, touche le bouton Partager puis « Sur l’écran d’accueil ».': 'In Safari, tap the Share button, then “Add to Home Screen”.',
+  'Ouvre le menu ⋮ du navigateur puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».': 'Open the browser’s ⋮ menu, then “Install app” or “Add to Home screen”.',
+  'Firefox ne sait pas installer d’application web : ouvre Tempo dans Chrome ou Edge, puis clique sur l’icône d’installation dans la barre d’adresse.': 'Firefox can’t install web apps: open Tempo in Chrome or Edge, then click the install icon in the address bar.',
+  'Dans Safari, menu Fichier puis « Ajouter au Dock ».': 'In Safari, open the File menu, then “Add to Dock”.',
+  'Clique sur l’icône d’installation à droite de la barre d’adresse, ou ouvre le menu du navigateur puis « Installer Tempo ».': 'Click the install icon on the right of the address bar, or open the browser menu, then “Install Tempo”.',
+  'Dicter une tâche': 'Dictate a task', 'Dicter une tâche (touche V)': 'Dictate a task (V key)', 'Ajouter une tâche à la voix': 'Add a task by voice', 'Dictée vocale': 'Voice input',
+  'Je t’écoute…': 'Listening…', 'Par exemple : « Dentiste jeudi à 14 h pendant une heure, rappel la veille »': 'For example: “Dentist Thursday at 2pm for one hour, remind me the day before”',
+  'La reconnaissance vocale est faite par ton navigateur (Google, Apple ou Microsoft).': 'Speech recognition is done by your browser (Google, Apple or Microsoft).',
+  'La dictée n’est pas disponible sur ce navigateur : utilise le micro de ton clavier': 'Voice input isn’t available in this browser: use your keyboard’s microphone',
+  'Autorise le micro pour Tempo dans ton navigateur': 'Allow the microphone for Tempo in your browser', 'La dictée a besoin d’une connexion internet': 'Voice input needs an internet connection',
+  'Je n’ai rien entendu, réessaie': 'I didn’t hear anything, try again',
   // navigation et structure
   'Aller au contenu': 'Skip to content', 'Navigation': 'Navigation', 'Navigation principale': 'Main navigation', 'Mon compte': 'My account',
   'Dashboard': 'Dashboard', 'Accueil': 'Home', 'Journée': 'Day', 'Semaine': 'Week', 'Mois': 'Month', 'Année': 'Year', 'Statistiques': 'Statistics',

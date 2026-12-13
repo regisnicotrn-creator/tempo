@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tempo · le planning qui apprend ton rythme</title>
+<meta name="description" content="Tempo est un planning intelligent : il apprend la durée réelle de tes tâches, propose les meilleurs créneaux selon ton énergie et replanifie ta journée quand elle déraille.">
+<meta name="theme-color" content="#0D1015">
+<meta name="color-scheme" content="dark light">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icons/icon-180.png">
+<link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/spacegrotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/app.css">
+<script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+<a class="sr" href="#main">Aller au contenu</a>
+<header class="mtop"><a class="logo" href="#dashboard">tempo<b>.</b></a><button class="field" id="themeM" data-act="theme" aria-haspopup="listbox" aria-label="Thème" style="width:auto;margin-left:auto;min-height:36px"></button><a href="#reglages" class="av" id="avM" aria-label="Mon compte" style="text-decoration:none">?</a></header>
+<div class="app">
+  <aside class="side" aria-label="Navigation">
+    <a class="logo" href="#dashboard">tempo<b>.</b></a>
+    <nav class="nav" id="nav"></nav>
+    <div style="display:flex;flex-direction:column;gap:8px"><div class="lbl">Catégories</div><div id="cats" style="display:flex;flex-direction:column;gap:6px"></div></div>
+    <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px">
+      <div class="lbl" id="lblTheme">Thème</div>
+      <button class="field" id="themeD" data-act="theme" aria-haspopup="listbox" aria-labelledby="lblTheme"></button>
+      <a href="#reglages" class="me" id="meBox"></a>
+    </div>
+  </aside>
+  <main class="main" id="main" tabindex="-1"><noscript>Tempo a besoin de JavaScript pour fonctionner.</noscript></main>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Navigation principale"></nav>
+<div id="layer"></div>
+<div id="poplayer"></div>
+<button class="micfab" data-act="voice" aria-label="Ajouter une tâche à la voix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+<div id="voiceL"></div>
+<div id="authL"></div>
+</body>
+</html>

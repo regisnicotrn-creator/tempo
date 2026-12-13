@@ -3,37 +3,92 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tempo · le planning qui apprend ton rythme</title>
-<meta name="description" content="Tempo est un planning intelligent : il apprend la durée réelle de tes tâches, propose les meilleurs créneaux selon ton énergie et replanifie ta journée quand elle déraille.">
+<title>Tempo · Planning intelligent gratuit qui organise ta journée</title>
+<meta name="description" content="Tempo place tes tâches au meilleur moment selon ton énergie, apprend leur durée réelle et replanifie ta journée. Gratuit, sans inscription, sur ordinateur et mobile.">
+<meta property="og:title" content="Tempo · le planning qui apprend ton rythme"><meta property="og:description" content="Tempo place tes tâches au meilleur moment selon ton énergie, apprend leur durée réelle et replanifie ta journée. Gratuit, sans inscription, sur ordinateur et mobile."><meta property="og:type" content="website"><meta property="og:site_name" content="Tempo"><meta property="og:locale" content="fr_FR"><meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Tempo", "applicationCategory": "ProductivityApplication", "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux", "description": "Planning intelligent gratuit : place tes tâches au meilleur moment, apprend leur durée réelle et replanifie ta journée.", "inLanguage": ["fr", "en"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Tempo est-il vraiment gratuit ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui. Toutes les fonctions présentées sur cette page sont gratuites, sans limite de tâches et sans publicité."}}, {"@type": "Question", "name": "Faut-il créer un compte ?", "acceptedAnswer": {"@type": "Answer", "text": "Non. Tu ouvres Tempo et tu commences. Tes données restent sur ton appareil. Un compte, facultatif, servira à synchroniser plusieurs appareils."}}, {"@type": "Question", "name": "Est-ce que Tempo fonctionne sur téléphone ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui, sur iPhone, Android, ordinateur et tablette. Tu peux l’installer comme une application en un clic, sans passer par un store, et il fonctionne hors ligne."}}, {"@type": "Question", "name": "Qu’est-ce qui le rend « intelligent » ?", "acceptedAnswer": {"@type": "Answer", "text": "Tempo compare la durée prévue de tes tâches avec le temps réel mesuré par son chronomètre, tient compte de ton énergie selon l’heure et cherche le meilleur créneau libre. Quand une tâche n’a pas été faite, il te propose où la reporter."}}]}</script>
 <meta name="theme-color" content="#0D1015">
-<meta name="color-scheme" content="dark light">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icons/icon-180.png">
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/spacegrotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.css">
-<script type="module" src="/assets/app.js"></script>
+<link rel="stylesheet" href="/assets/site.css">
+<script defer src="/assets/site.js"></script>
 </head>
 <body>
-<a class="sr" href="#main">Aller au contenu</a>
-<header class="mtop"><a class="logo" href="#dashboard">tempo<b>.</b></a><button class="field" id="themeM" data-act="theme" aria-haspopup="listbox" aria-label="Thème" style="width:auto;margin-left:auto;min-height:36px"></button><a href="#reglages" class="av" id="avM" aria-label="Mon compte" style="text-decoration:none">?</a></header>
-<div class="app">
-  <aside class="side" aria-label="Navigation">
-    <a class="logo" href="#dashboard">tempo<b>.</b></a>
-    <nav class="nav" id="nav"></nav>
-    <div style="display:flex;flex-direction:column;gap:8px"><div class="lbl">Catégories</div><div id="cats" style="display:flex;flex-direction:column;gap:6px"></div></div>
-    <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px">
-      <div class="lbl" id="lblTheme">Thème</div>
-      <button class="field" id="themeD" data-act="theme" aria-haspopup="listbox" aria-labelledby="lblTheme"></button>
-      <a href="#reglages" class="me" id="meBox"></a>
-    </div>
-  </aside>
-  <main class="main" id="main" tabindex="-1"><noscript>Tempo a besoin de JavaScript pour fonctionner.</noscript></main>
+<a class="skip" href="#main">Aller au contenu</a>
+<header class="hd"><div class="wrap"><a class="logo" href="/" aria-label="Tempo, accueil">tempo<b>.</b></a>
+<button class="burger" aria-expanded="false" aria-controls="nv" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav class="nv" id="nv" aria-label="Menu"><a href="/a-quoi-sert-tempo">À quoi sert Tempo</a><a href="/comment-utiliser-tempo">Guide</a><a href="/captures">Captures</a><a href="/faq">FAQ</a><a class="lang" href="/en/" hreflang="en" lang="en" aria-label="English version">EN</a><a class="btn pri sm" href="/app/" data-cta>Ouvrir Tempo</a></nav></div></header>
+<main id="main">
+
+<section class="hero"><div class="wrap"><div class="txt">
+<span class="pill"><b>Nouveau</b> Ajoute une tâche à la voix</span>
+<h1>Le planning qui <em>apprend ton rythme</em></h1>
+<p class="lead">Tempo transforme ta liste de choses à faire en une journée réaliste : il place chaque tâche au bon moment, apprend combien de temps elle te prend vraiment et replanifie quand ta journée déraille.</p>
+<div class="ctas"><a class="btn pri" href="/app/" data-cta>Commencer gratuitement</a><button class="btn" type="button" data-install><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Télécharger l’app</button></div>
+<div class="proof"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>Gratuit</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg>Sans inscription</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01M2 9a15 15 0 0 1 20 0"/></svg>Fonctionne hors ligne</span></div>
+</div><div class="shots"><img src="/assets/shots/fr-desk-week.webp" alt="Le planning de la semaine dans Tempo" width="1440" height="900" class="desk" decoding="async"><img src="/assets/shots/fr-mob-dash.webp" alt="Tempo sur téléphone" width="780" height="1688" class="mob" decoding="async"></div></div></section>
+
+<section class="sec-alt" id="pourquoi"><div class="wrap">
+<div class="head c"><div class="kick">À quoi sert Tempo</div><h2>Ta liste déborde, ta journée aussi</h2><p class="lead">Une liste de tâches dit quoi faire, jamais quand. Un agenda dit quand, mais ne sait rien de toi. Tempo fait les deux, et s’améliore à chaque journée.</p></div>
+<div class="cards">
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div><h3>De la liste au planning</h3><p>Tu notes tes tâches, Tempo leur trouve une place entre tes rendez-vous, tes repas et ton sommeil.</p></div>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg></div><h3>Des durées qui deviennent justes</h3><p>On sous-estime presque tout. Tempo mesure, compare et corrige tes prochaines estimations.</p></div>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></div><h3>Le bon moment pour chaque tâche</h3><p>Le travail exigeant sur tes pics d’énergie, l’administratif dans les creux.</p></div>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></svg></div><h3>Rien ne tombe dans l’oubli</h3><p>Ce qui n’est pas fait est repéré et reporté là où tu as vraiment de la place.</p></div>
+</div></div></section>
+
+<section id="fonctions"><div class="wrap"><div class="feat rev"><div class="txt"><div class="kick">Saisie express</div><h2>Écris ou dicte, Tempo comprend</h2><p class="lead">Tape « Dentiste jeudi 14h 1h rappel la veille » ou appuie sur le micro et dis-le. Tempo remplit le jour, l’heure, la durée, la répétition et le rappel. Tu vérifies, tu valides.</p><ul><li>Dates, heures, durées et répétitions en langage courant</li><li>Bouton micro toujours à portée de pouce sur mobile, touche V sur ordinateur</li><li>Ou laisse Tempo choisir le meilleur créneau tout seul</li></ul></div><figure><div class="duo"><img src="/assets/shots/fr-mob-voice.webp" alt="Dictée vocale dans Tempo sur mobile" width="780" height="1688" loading="lazy" decoding="async"><img src="/assets/shots/fr-mob-nlp.webp" alt="Tâche remplie automatiquement à partir d’une phrase" width="780" height="1688" loading="lazy" decoding="async"></div></figure></div><div class="feat "><div class="txt"><div class="kick">Ta semaine d’un coup d’œil</div><h2>La vue Projecteur</h2><p class="lead">Le jour en cours est mis en lumière, le passé s’efface, l’heure actuelle est marquée et les tâches en retard ressortent. Les éclairs indiquent tes pics d’énergie : c’est là que Tempo place le travail exigeant.</p><ul><li>Un clic sur un créneau vide pour ajouter une tâche</li><li>Repas, sommeil, jours fériés et vacances scolaires intégrés</li><li>Journée, semaine, mois et année</li></ul></div><figure><img src="/assets/shots/fr-desk-week.webp" alt="Vue semaine de Tempo avec la journée en cours mise en avant" width="1440" height="900" loading="lazy" decoding="async"></figure></div><div class="feat rev"><div class="txt"><div class="kick">Chrono et Pomodoro</div><h2>Tempo apprend combien de temps les choses te prennent</h2><p class="lead">Lance le chronomètre quand tu commences. Tempo compare avec ton estimation, en tire ton écart réel par type de tâche et ajuste les prochaines propositions. Tes plannings deviennent réalistes, semaine après semaine.</p><ul><li>Pomodoro 25/5, 50/10, 90/20 ou ton propre rythme</li><li>Notification à chaque pause</li><li>Sous-tâches cochables avec leur propre durée</li></ul></div><figure><img src="/assets/shots/fr-desk-pomo.webp" alt="Chronomètre et séquence Pomodoro sur une tâche" width="1440" height="900" loading="lazy" decoding="async"></figure></div><div class="feat "><div class="txt"><div class="kick">Journée qui déraille</div><h2>Les retards se rattrapent en un geste</h2><p class="lead">Une tâche n’a pas été faite ? Tempo te montre les créneaux libres des prochains jours, avec un aperçu de la journée concernée, et tu choisis. Ou tu la reportes, la termines ou l’abandonnes, au cas par cas.</p><ul><li>Report intelligent selon tes disponibilités</li><li>Alerte quand une journée est trop chargée, avec un bouton « Alléger »</li><li>Rappel de départ pour tes rendez-vous avec Waze ou Google Maps</li></ul></div><figure><img src="/assets/shots/fr-desk-dash.webp" alt="Tableau de bord de Tempo avec la tâche en cours et les tâches en retard" width="1440" height="900" loading="lazy" decoding="async"></figure></div></div></section>
+
+<section class="sec-alt"><div class="wrap">
+<div class="head c"><div class="kick">Comment ça marche</div><h2>Trois étapes, deux minutes</h2></div>
+<div class="steps">
+<div class="card"><h3>Note ce que tu as à faire</h3><p>Tape une phrase, dicte-la ou importe ton agenda. Pas besoin de remplir des formulaires.</p></div>
+<div class="card"><h3>Tempo propose les créneaux</h3><p>Il cherche la meilleure place selon l’importance, l’échéance, ton énergie et ton temps libre.</p></div>
+<div class="card"><h3>Avance, Tempo apprend</h3><p>Lance le chrono, coche, reporte. Chaque jour, ses propositions collent mieux à ta réalité.</p></div>
 </div>
-<nav class="tabbar" id="tabbar" aria-label="Navigation principale"></nav>
-<div id="layer"></div>
-<div id="poplayer"></div>
-<div id="authL"></div>
+<p style="text-align:center;margin-top:28px"><a href="/comment-utiliser-tempo">Lire le guide complet →</a></p>
+</div></section>
+
+<section><div class="wrap">
+<div class="head c"><div class="kick">Tout le reste</div><h2>Ce qu’il faut, sans le superflu</h2></div>
+<div class="cards c3"><div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg></div><h3>Objectifs et habitudes</h3><p>Découpe un objectif en étapes datées, suis tes habitudes jour après jour.</p></div><div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><h3>Statistiques utiles</h3><p>Temps réel par catégorie, précision de tes estimations, régularité.</p></div><div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM12 8v8M8 12l4 4 4-4"/></svg></div><h3>Import en un clic</h3><p>Google Agenda, Outlook, Apple (.ics), Todoist et TickTick : tu ne repars pas de zéro.</p></div><div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></div><h3>Confortable le soir</h3><p>Thèmes sombre, clair, pastel et anti lumière bleue.</p></div><div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01M2 9a15 15 0 0 1 20 0"/></svg></div><h3>Hors ligne</h3><p>Tempo fonctionne sans connexion, même dans le métro.</p></div><div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div><h3>Français et anglais</h3><p>Toute l’application, y compris la saisie en langage naturel.</p></div></div></div></section>
+
+<section class="sec-alt"><div class="wrap">
+<div class="head c"><div class="kick">Comparaison</div><h2>Pourquoi pas un simple agenda ?</h2></div>
+<div class="scroll"><table class="tbl"><thead><tr><th scope="col">Ce dont tu as besoin</th><th scope="col">Agenda classique</th><th scope="col">Liste de tâches</th><th scope="col">Tempo</th></tr></thead><tbody><tr><td>Place tes tâches dans les créneaux libres</td><td><span class="n" aria-label="non">–</span></td><td><span class="n" aria-label="non">–</span></td><td><span class="y" aria-label="oui">✓</span></td></tr><tr><td>Apprend la durée réelle de tes tâches</td><td><span class="n" aria-label="non">–</span></td><td><span class="n" aria-label="non">–</span></td><td><span class="y" aria-label="oui">✓</span></td></tr><tr><td>Tient compte de ton énergie selon l’heure</td><td><span class="n" aria-label="non">–</span></td><td><span class="n" aria-label="non">–</span></td><td><span class="y" aria-label="oui">✓</span></td></tr><tr><td>Te propose où reporter ce qui n’est pas fait</td><td><span class="n" aria-label="non">–</span></td><td><span class="n" aria-label="non">–</span></td><td><span class="y" aria-label="oui">✓</span></td></tr><tr><td>Rendez-vous à heure fixe</td><td><span class="y" aria-label="oui">✓</span></td><td><span class="n" aria-label="non">–</span></td><td><span class="y" aria-label="oui">✓</span></td></tr><tr><td>Listes et sous-tâches</td><td><span class="n" aria-label="non">–</span></td><td><span class="y" aria-label="oui">✓</span></td><td><span class="y" aria-label="oui">✓</span></td></tr><tr><td>Saisie à la voix et en langage courant</td><td><span class="n">parfois</span></td><td><span class="n">parfois</span></td><td><span class="y" aria-label="oui">✓</span></td></tr></tbody></table></div>
+</div></section>
+
+<section id="prix"><div class="wrap"><div class="price">
+<div><div class="kick">Prix</div><div class="big">0 € <small>pour toujours sur l’essentiel</small></div><p class="lead" style="margin-top:14px">Pas d’essai limité, pas de carte bancaire, pas de publicité. Tes données restent chez toi.</p></div>
+<ul><li>Tâches illimitées</li><li>Suggestions de créneaux</li><li>Chrono et Pomodoro</li><li>Saisie vocale</li><li>Vues jour, semaine, mois, année</li><li>Rappels et notifications</li><li>Objectifs et habitudes</li><li>Import et export .ics</li><li>Statistiques</li><li>Hors ligne</li></ul>
+</div></div></section>
+
+<section class="sec-alt" id="faq"><div class="narrow">
+<div class="head c"><div class="kick">Questions fréquentes</div><h2>Tu te demandes peut-être…</h2></div>
+<details><summary>Tempo est-il vraiment gratuit ?</summary><div class="a"><p>Oui. Toutes les fonctions présentées sur cette page sont gratuites, sans limite de tâches et sans publicité.</p></div></details><details><summary>Faut-il créer un compte ?</summary><div class="a"><p>Non. Tu ouvres Tempo et tu commences. Tes données restent sur ton appareil. Un compte, facultatif, servira à synchroniser plusieurs appareils.</p></div></details><details><summary>Est-ce que Tempo fonctionne sur téléphone ?</summary><div class="a"><p>Oui, sur iPhone, Android, ordinateur et tablette. Tu peux l’installer comme une application en un clic, sans passer par un store, et il fonctionne hors ligne.</p></div></details><details><summary>Qu’est-ce qui le rend « intelligent » ?</summary><div class="a"><p>Tempo compare la durée prévue de tes tâches avec le temps réel mesuré par son chronomètre, tient compte de ton énergie selon l’heure et cherche le meilleur créneau libre. Quand une tâche n’a pas été faite, il te propose où la reporter.</p></div></details>
+<p style="margin-top:24px"><a href="/faq">Toutes les questions →</a></p>
+</div></section>
+
+<section class="sec-alt"><div class="wrap">
+<div class="head c"><div class="kick">Guides gratuits</div><h2>Mieux s’organiser, même sans Tempo</h2></div>
+<div class="cards">
+<a class="card" href="/organiser-sa-journee" style="text-decoration:none;color:inherit"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></div><h3>Organiser sa journée</h3><p>La méthode en 7 étapes, avec un exemple de journée type.</p></a>
+<a class="card" href="/time-blocking" style="text-decoration:none;color:inherit"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4"/></svg></div><h3>Le time blocking</h3><p>Planifier par blocs de temps : la méthode complète et les erreurs à éviter.</p></a>
+<a class="card" href="/planning-semaine-a-imprimer" style="text-decoration:none;color:inherit"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div><h3>Planning de la semaine à imprimer</h3><p>Deux modèles A4 gratuits, datés automatiquement.</p></a>
+</div></div></section>
+
+<section class="final"><div class="wrap">
+<h2>Ta prochaine journée mérite un vrai plan</h2>
+<p class="lead">Ouvre Tempo, note trois tâches, regarde-le les placer. C’est gratuit et ça prend deux minutes.</p>
+<div class="ctas" style="justify-content:center"><a class="btn pri" href="/app/" data-cta>Commencer gratuitement</a><button class="btn" type="button" data-install><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Télécharger l’app</button></div>
+<p class="note">Ordinateur, iPhone, Android. Sans inscription.</p>
+</div></section>
+</main>
+<footer class="ft"><div class="wrap"><div class="cols"><div><a class="logo" href="/">tempo<b>.</b></a><p style="margin-top:12px;max-width:34ch">Le planning intelligent qui apprend ton rythme et range ta journée pour toi.</p></div><div><b>Produit</b><a href="/a-quoi-sert-tempo">À quoi sert Tempo</a><a href="/comment-utiliser-tempo">Comment utiliser Tempo</a><a href="/captures">Captures d’écran</a><a href="/faq">Questions fréquentes</a><a href="/app/">Ouvrir l’application</a></div><div><b>Guides gratuits</b><a href="/organiser-sa-journee">Organiser sa journée</a><a href="/time-blocking">La méthode time blocking</a><a href="/planning-semaine-a-imprimer">Planning de la semaine à imprimer</a></div><div><b>Informations</b><a href="/mentions-legales">Mentions légales</a><a href="/confidentialite">Confidentialité</a><a href="/cgu">Conditions d’utilisation</a></div></div>
+<div class="bot"><span>© 2026 Tempo · Fait en France</span><span><a class="" href="/en/" hreflang="en" lang="en" aria-label="English version">EN</a></span></div></div></footer>
 </body>
 </html>

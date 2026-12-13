@@ -467,7 +467,7 @@ function vDashboard() {
   const up = upcomingList(6), todayList = timed(T).filter(t => catOf(t.cat).show).sort((a, b) => a.start - b.start);
   const empty = !S.tasks.length;
   return `<div class="top"><div><div class="muted small">${cap(JOURSL[d.getDay()])} ${d.getDate()} ${MOIS[d.getMonth()]}</div><h1>${tr('hello')}${S.user || S.userName ? ' ' + esc((S.user && S.user.name) || S.userName) : ''}, ${tr('day')}</h1></div>
-    <form data-form="quick" class="ml" style="display:flex;gap:8px;flex:1 1 300px;justify-content:flex-end"><input class="inp" name="q" maxlength="160" style="max-width:340px" placeholder="« Dentiste jeudi 14h 1h rappel la veille »" aria-label="Saisie rapide d’une tâche"><button class="btn pri">${tr('add')}</button></form></div>
+    <form data-form="quick" class="ml" style="display:flex;gap:8px;flex:1 1 300px;justify-content:flex-end"><input class="inp" name="q" maxlength="160" style="max-width:340px" placeholder="« Dentiste jeudi 14h 1h rappel la veille »" aria-label="Saisie rapide d’une tâche"><button type="button" class="btn mic hideM" data-act="voice" aria-label="Dicter une tâche" title="Dicter une tâche (touche V)">${MIC}</button><button class="btn pri">${tr('add')}</button></form></div>
   ${S.inbox.length ? `<section class="card top" style="border-color:var(--accInk)"><span><b>${esc(S.inbox[0].from)}</b> t’envoie « ${esc(S.inbox[0].title)} » ${dayLabel(S.inbox[0].date).toLowerCase()} à ${hm(S.inbox[0].start)}</span><span class="row ml" style="gap:8px"><button class="btn sm pri" data-act="accept" data-id="${S.inbox[0].id}">Accepter</button><button class="btn sm" data-act="decline" data-id="${S.inbox[0].id}">Refuser</button></span></section>` : ''}
   <section class="card">${frise(T)}</section>
   ${L > 0.85 ? `<section class="card alert top"><span><b>Journée chargée (${Math.round(L * 100)} %).</b> <span class="ink2">Allège pour garder de la marge.</span></span><button class="btn sm ml" data-act="lighten">Alléger</button></section>` : ''}
@@ -646,6 +646,10 @@ function vReglages() {
   const sw = (on, act, extra) => `<button class="switch" role="switch" aria-checked="${!!on}" data-act="${act}" ${extra || ''}></button>`;
   const np = 'Notification' in window ? Notification.permission : 'unsupported';
   return `<div class="top"><h1>${tr('reglages')}</h1></div><div class="grid2">
+  <section class="card"><h2>Application</h2>
+    <div class="set"><span class="grow">${standalone() ? 'Tempo est installé sur cet appareil' : 'Installer Tempo sur cet appareil'}<div class="muted small">Une icône sur ton écran d’accueil ou ton bureau, et Tempo s’ouvre comme une vraie application, même hors ligne.</div></span>${standalone() ? '' : '<button class="btn sm pri" data-act="install">Installer</button>'}</div>
+    <div class="set"><span class="grow">Dicter une tâche<div class="muted small">Bouton micro ou touche V : « Dentiste jeudi 14 h, rappel la veille ».</div></span><button class="btn sm" data-act="voice">Essayer</button></div>
+    <div class="set"><span class="grow">Aide, guide et questions fréquentes</span><a class="btn sm" href="${S.lang === 'en' ? '/en/faq' : '/faq'}">Ouvrir</a></div></section>
   <section class="card"><h2>Compte et données</h2>
     ${S.user ? `<div class="set"><span class="av">${esc(S.user.name[0] || '?')}</span><div class="grow"><b>${esc(S.user.name)}</b><div class="muted small">${esc(S.user.email)} · synchronisé</div></div><button class="btn sm" data-act="logout">Se déconnecter</button></div>`
       : `<div class="set"><span class="grow ink2">${API.ok ? 'Tu utilises Tempo sans compte : tes données restent sur cet appareil.' : 'Mode local : tes données restent sur cet appareil. Les comptes arrivent quand le serveur est branché.'}</span>${API.ok ? '<button class="btn sm pri" data-act="login">Créer un compte</button>' : ''}</div>`}
@@ -1338,6 +1342,10 @@ document.addEventListener('click', e => {
     case 'theme': { if (POP && POP.anchor === el) { closePop(); return; } const fake = el; fake.dataset.sel = 'themeX'; SEL.themeX = { value: S.theme, options: THEMEOPTS(), onChange: v => { S.theme = v; save(true); render(); } }; openSelect(fake); delete fake.dataset.sel; return; }
     case 'accent': S.accent = +el.dataset.i; save(true); render(); return;
     case 'sel': S.sel = id; break;
+    case 'voice': voiceStart(); return;
+    case 'install': installApp(); return;
+    case 'vstop': voiceStop(false); return;
+    case 'vcancel': voiceStop(true); return;
     case 'open': { const t = findTask(id); S.sel = id; if (t) S.day = t.date; save(true); location.hash = 'journee'; return; }
     case 'goday': S.day = el.dataset.k; S.sel = null; save(true); location.hash = 'journee'; return;
     case 'addday': openTask({ day: el.dataset.k }); return;
@@ -1460,15 +1468,69 @@ document.addEventListener('input', e => {
   else if (l === 'ncname') M.newCat.name = e.target.value;
   else if (l === 'lieu') { M.lieu = e.target.value; M.geo = null; adrSearch(e.target); }
 });
-document.addEventListener('submit', async e => {
-  e.preventDefault(); const f = e.target, kind = f.dataset.form;
-  if (kind === 'quick') { const q = f.q.value.trim(); if (!q) { openTask(); M.mode = 'sugg'; renderModal(); return; } const o = parseQuick(q); openTask({ title: o.title, d: o.d || undefined, day: o.day, at: o.at });
+// ---------------------------------------------------------------- installer l'application
+let INSTALL = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; });
+addEventListener('appinstalled', () => { INSTALL = null; toast('Tempo est installé'); });
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function installHow() {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (ios) return 'Dans Safari, touche le bouton Partager puis « Sur l’écran d’accueil ».';
+  if (/Android/.test(ua)) return 'Ouvre le menu ⋮ du navigateur puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».';
+  if (/Firefox\//.test(ua)) return 'Firefox ne sait pas installer d’application web : ouvre Tempo dans Chrome ou Edge, puis clique sur l’icône d’installation dans la barre d’adresse.';
+  if (/Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua)) return 'Dans Safari, menu Fichier puis « Ajouter au Dock ».';
+  return 'Clique sur l’icône d’installation à droite de la barre d’adresse, ou ouvre le menu du navigateur puis « Installer Tempo ».';
+}
+async function installApp() {
+  if (INSTALL) { const p = INSTALL; INSTALL = null; p.prompt(); try { await p.userChoice; } catch (e) { } return; }
+  confirmBox('Installer Tempo', installHow(), [{ label: 'Compris', pri: true, fn: () => { } }]);
+}
+
+// ---------------------------------------------------------------- dictée vocale (bouton micro, touche V)
+const SPEECH = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+let VOICE = null;
+function voiceStart() {
+  if (VOICE) { voiceStop(false); return; }
+  if (!SPEECH) { openTask(); M.mode = 'sugg'; renderModal(); toast('La dictée n’est pas disponible sur ce navigateur : utilise le micro de ton clavier'); return; }
+  closePop(); if (M) closeModal();
+  const rec = new SPEECH(); rec.lang = S.lang === 'en' ? 'en-GB' : 'fr-FR'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+  const v = VOICE = { rec, txt: '', fin: '', err: '', cancel: false, done: false };
+  rec.onresult = e => { let fin = '', mid = ''; for (const r of e.results) { if (r.isFinal) fin += r[0].transcript; else mid += r[0].transcript; } v.fin = fin.trim(); v.txt = (fin + ' ' + mid).trim(); if (VOICE === v) voiceDraw(); };
+  rec.onerror = e => { v.err = e.error; };
+  rec.onend = () => voiceEnd(v);
+  try { rec.start(); } catch (e) { VOICE = null; toast('Je n’ai rien entendu, réessaie'); return; }
+  voiceDraw();
+}
+function voiceEnd(v) {
+  if (v.done) return; v.done = true; if (VOICE === v) { VOICE = null; voiceDraw(); } if (v.cancel) return;
+  const q = (v.fin || v.txt).trim();
+  if (q) { quickAdd(q); return; }
+  toast(v.err === 'not-allowed' || v.err === 'service-not-allowed' ? 'Autorise le micro pour Tempo dans ton navigateur' : v.err === 'network' ? 'La dictée a besoin d’une connexion internet' : 'Je n’ai rien entendu, réessaie');
+}
+function voiceStop(cancel) {
+  const v = VOICE; if (!v) return; v.cancel = !!cancel;
+  try { if (cancel) v.rec.abort(); else v.rec.stop(); } catch (e) { }
+  if (cancel) voiceEnd(v); else setTimeout(() => voiceEnd(v), 1500);
+}
+function voiceDraw() {
+  const L = $('#voiceL'); if (!L) return;
+  L.innerHTML = VOICE ? `<div class="vov" role="dialog" aria-modal="true" aria-label="Dictée vocale"><div class="vbox"><div class="vwave" aria-hidden="true">${MIC}</div><b>Je t’écoute…</b>
+    <div class="vtxt" aria-live="polite">${VOICE.txt ? esc(VOICE.txt) : '<span class="muted">Par exemple : « Dentiste jeudi à 14 h pendant une heure, rappel la veille »</span>'}</div>
+    <div class="row" style="gap:8px;justify-content:center"><button class="btn" data-act="vcancel">Annuler</button><button class="btn pri" data-act="vstop">Terminé</button></div>
+    <div class="small muted">La reconnaissance vocale est faite par ton navigateur (Google, Apple ou Microsoft).</div></div></div>` : '';
+  const b = L.querySelector('[data-act="vstop"]'); if (b) b.focus();
+}
+function quickAdd(q) { const o = parseQuick(q); openTask({ title: o.title, d: o.d || undefined, day: o.day, at: o.at });
     if (o.cat) M.cat = o.cat; if (o.imp) M.importance = o.imp; if (o.fixed) M.movable = false; if (o.allDay) M.allDay = true; if (o.lieu) M.lieu = o.lieu;
     if (o.rem.length) M.reminders = [...new Set(o.rem)].join(',');
     if (o.rec) { M.recurring = true; M.rec = o.rec; M.mode = 'manual'; if (!o.day) M.mday = TODAY(); if (M.mat == null) M.mat = 540; }
     if (!o.day && !o.rec) M.mode = 'sugg';
     M.nlp = [o.day ? dayLabel(o.day) : '', o.at != null ? hm(o.at) : '', o.d ? dur(o.d) : '', o.rec ? recLabel(o.rec).replace(' · sans fin', '') : '', ...o.seen].filter(Boolean);
-    renderModal(); f.q.value = ''; return; }
+    renderModal(); }
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, kind = f.dataset.form;
+  if (kind === 'quick') { const q = f.q.value.trim(); if (!q) { openTask(); M.mode = 'sugg'; renderModal(); return; } quickAdd(q); f.q.value = ''; return; }
   if (kind === 'addsub') { const t = mut(f.dataset.id), tt = f.t.value.trim().slice(0, 120); if (!tt) return; t.subs.push({ id: uid(), t: tt, d: clamp(+f.d.value || 15, 5, 600), done: false, real: 0 }); save(); render(); return; }
   if (kind === 'task') { saveTaskModal(f.title.value.trim()); return; }
   if (kind === 'cat') { const name = f.name.value.trim().slice(0, 40); if (!name) return; if (M.id) { const c = catOf(M.id); c.name = name; c.color = M.color; } else S.cats.push({ id: uid(), name, color: M.color, show: true }); closeModal(); save(); render(); return; }
@@ -1496,7 +1558,9 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('keydown', e => {
   if (popKey(e)) return;
+  if (e.key === 'Escape' && VOICE) { voiceStop(true); return; }
   if (e.key === 'Escape' && M) { closeModal(); return; }
+  if ((e.key === 'v' || e.key === 'V') && !M && !VOICE && !e.target.closest('input,textarea,[contenteditable]') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); voiceStart(); return; }
   if (e.key === 'n' && !M && !e.target.closest('input,textarea,[contenteditable]') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openTask(); M.mode = 'sugg'; renderModal(); }
 });
 document.addEventListener('pointermove', e => { const g = e.target.closest && e.target.closest('[data-tip]'); tipAt(e, g ? esc(g.dataset.tip) : null); }, { passive: true });

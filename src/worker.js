@@ -2,6 +2,19 @@
 // Les fichiers du site (dossier public/) sont servis directement par Cloudflare ;
 // seules les adresses /api/* passent par ce code, qui réutilise l'API de functions/.
 import { onRequest } from '../functions/api/[[path]].js';
+import PAGES from './pages.js';
+
+// sitemap.xml et robots.txt sont générés ici pour porter l'adresse réelle du site
+// (le domaine définitif, ou l'adresse workers.dev en attendant).
+const xmlEsc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function sitemap(base) {
+  const day = '2026-12-13';
+  const urls = PAGES.map(p => {
+    const alt = p.alt ? `\n    <xhtml:link rel="alternate" hreflang="${p.lang}" href="${xmlEsc(base + p.path)}"/>\n    <xhtml:link rel="alternate" hreflang="${p.lang === 'fr' ? 'en' : 'fr'}" href="${xmlEsc(base + p.alt)}"/>` : '';
+    return `  <url>\n    <loc>${xmlEsc(base + p.path)}</loc>${alt}\n    <lastmod>${day}</lastmod>\n    <priority>${p.prio.toFixed(1)}</priority>\n  </url>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`;
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -10,6 +23,9 @@ export default {
       const path = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean);
       return onRequest({ request, env, params: { path }, waitUntil: ctx.waitUntil.bind(ctx) });
     }
+    const base = (env.SITE_URL || env.APP_URL || url.origin).replace(/\/$/, '');
+    if (url.pathname === '/sitemap.xml') return new Response(sitemap(base), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+    if (url.pathname === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${base}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
     return env.ASSETS.fetch(request);
   }
 };

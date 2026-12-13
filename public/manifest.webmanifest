@@ -3,7 +3,7 @@
   "short_name": "Tempo",
   "description": "Le planning qui apprend ton rythme.",
   "lang": "fr",
-  "start_url": "/#dashboard",
+  "start_url": "/app/#dashboard",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0D1015",
