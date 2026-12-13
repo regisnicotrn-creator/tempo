@@ -162,7 +162,7 @@ function proposed(title, base) {
   const w = h.length / (h.length + 3);
   return { v: Math.max(5, Math.round((w * r + (1 - w) * (base || r)) / 5) * 5), n: h.length };
 }
-const progress = t => t.subs.length ? t.subs.filter(s => s.done).reduce((a, s) => a + s.d, 0) / t.subs.reduce((a, s) => a + s.d, 0) : (t.status === 'faite' ? 1 : 0);
+const subW = s => s.d || 10, progress = t => t.subs.length ? t.subs.filter(s => s.done).reduce((a, s) => a + subW(s), 0) / t.subs.reduce((a, s) => a + subW(s), 0) : (t.status === 'faite' ? 1 : 0);
 function busy(k, ignore) {
   const b = MEALS(k).map(([s, d, n]) => [s, s + d, true, n]); if (WAKEk(k) > WAKE()) b.push([WAKE(), WAKEk(k), true, 'Sommeil']); if (BEDk(k) < BED()) b.push([BEDk(k), BED(), true, 'Sommeil']);
   dayTasks(k).forEach(t => { if (t.id === ignore || t.master === ignore) return; if (t.allDay) b.push([WAKE(), BED(), true, t.title]); else b.push([t.start - (t.trajet || 0), t.start + t.dur, !t.movable, t.title]); });
@@ -386,7 +386,7 @@ const gmapsUrl = t => { const g = t && t.geo; return 'https://www.google.com/map
 const GMAPS_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg>';
 const navBtns = t => `<div class="navbtns">${wazeBtn(t)}<a class="gmaps" href="${esc(gmapsUrl(t))}" target="_blank" rel="noopener noreferrer" aria-label="Y aller avec Google Maps : ${esc(t.lieu)}">${GMAPS_ICON}<span>Google Maps</span></a></div>`;
 const choice = (label, act, cur, opts) => `<fieldset class="choice"><legend>${label}</legend>${opts.map(o => `<button type="button" data-act="${act}" data-v="${o.v}" aria-pressed="${o.v === cur}"><i aria-hidden="true"></i><span><b>${o.t}</b><small>${o.d}</small></span></button>`).join('')}</fieldset>`;
-const impMark = t => t.importance === 3 ? '<span class="imp" title="Importance haute">!!</span>' : '';
+const impMark = t => (t.importance === 3 ? '<span class="imp" title="Importance haute">!!</span>' : '') + (t.note ? ' <span class="nic" title="Note" aria-label="Note">✎</span>' : '');
 function frise(k) {
   const ts = timed(k).filter(t => catOf(t.cat).show), hrs = [];
   for (let h = Math.ceil(WAKE() / 60); h < BED() / 60; h += 2) hrs.push(`<span>${pad(h)}h</span>`);
@@ -407,10 +407,11 @@ function todoView(t) {
     <h2 style="font-size:19px">${esc(t.title)}</h2>
     <div class="muted small">${dayLabel(t.date)} · ${hm(t.start)} → ${hm(t.start + t.dur)}${t.reminders && t.reminders.length ? ' · rappels ' + t.reminders.slice().sort((a, b) => a - b).map(r => remLabel(r).replace(' avant', '')).join(', ') + ' avant' : ''}</div>
     ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${t.trajet ? ` · trajet ${t.trajet} min · <b class="link">pars à ${hm(t.start - t.trajet)}</b>` : ''}</span></div>${navBtns(t)}` : ''}
+    ${t.note ? `<div class="tnote">${esc(t.note)}</div>` : ''}
     <div class="top" style="gap:8px"><span class="ink2">Durée</span><span style="width:130px">${sel('tdur', t.dur, durOpts(t.dur), v => { mut(t.id).dur = +v; save(); render(); }, 'aria-label="Durée"', 'dur')}</span>
     ${p && Math.abs(p.v - t.dur) >= 5 ? `<span class="muted small">tes ${p.n} dernières fois : ${dur(p.v)}</span><button class="btn sm" data-act="usep" data-id="${t.id}" data-v="${p.v}">Passer à ${dur(p.v)}</button>` : p ? `<span class="muted small">calée sur tes ${p.n} dernières fois</span>` : ''}</div>
-    ${t.subs.length ? `<div class="todo">${t.subs.map((s, i) => `<div class="subrow" ${t.subs.length > 1 ? `draggable="true" data-sdrag="${t.id}|${i}"` : ''}><label><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-act="sub" data-id="${t.id}" data-i="${i}"><span class="${s.done ? 'ok' : ''}">${esc(s.t)}</span><span class="d">${s.done && s.real ? s.real + ' / ' : ''}${s.d} min</span></label>${t.subs.length > 1 ? `<span class="ord sm"><button class="ibtn" aria-label="Monter ${esc(s.t)}" data-act="submv" data-id="${t.id}" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button><button class="ibtn" aria-label="Descendre ${esc(s.t)}" data-act="submv" data-id="${t.id}" data-i="${i}" data-d="1" ${i === t.subs.length - 1 ? 'disabled' : ''}>↓</button></span>` : ''}</div>`).join('')}</div>` : ''}
-    <form class="row" style="gap:6px" data-form="addsub" data-id="${t.id}"><input name="t" class="inp" maxlength="120" placeholder="Ajouter une sous-tâche" aria-label="Nouvelle sous-tâche" style="flex:1 1 160px;min-height:38px"><input name="d" class="inp" type="number" inputmode="numeric" min="5" max="600" step="5" value="15" aria-label="Durée en minutes" style="width:80px;min-height:38px"><button class="btn sm" style="min-height:38px">Ajouter</button></form>
+    ${t.subs.length ? `<div class="todo">${t.subs.map((s, i) => `<div class="subrow" ${t.subs.length > 1 ? `draggable="true" data-sdrag="${t.id}|${i}"` : ''}><label><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-act="sub" data-id="${t.id}" data-i="${i}"><span class="${s.done ? 'ok' : ''}">${esc(s.t)}</span><span class="d">${s.d ? (s.done && s.real ? s.real + ' / ' : '') + s.d + ' min' : ''}</span></label>${t.subs.length > 1 ? `<span class="ord sm"><button class="ibtn" aria-label="Monter ${esc(s.t)}" data-act="submv" data-id="${t.id}" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button><button class="ibtn" aria-label="Descendre ${esc(s.t)}" data-act="submv" data-id="${t.id}" data-i="${i}" data-d="1" ${i === t.subs.length - 1 ? 'disabled' : ''}>↓</button></span>` : ''}</div>`).join('')}</div>` : ''}
+    <form class="row" style="gap:6px" data-form="addsub" data-id="${t.id}"><input name="t" class="inp" maxlength="120" placeholder="Ajouter une sous-tâche" aria-label="Nouvelle sous-tâche" style="flex:1 1 160px;min-height:38px"><input name="d" class="inp" type="number" inputmode="numeric" min="0" max="600" step="5" placeholder="min" aria-label="Durée en minutes (facultatif)" style="width:80px;min-height:38px"><button class="btn sm" style="min-height:38px">Ajouter</button></form>
     <div class="row" style="gap:8px"><button class="btn sm" data-act="edit" data-id="${t.id}">Modifier</button><button class="btn sm" data-act="send" data-id="${t.id}">Envoyer à quelqu’un</button>${t.movable ? `<button class="btn sm" data-act="postpone" data-id="${t.id}">Reporter</button>` : ''}<button class="btn sm" data-act="del" data-id="${t.id}">Supprimer</button></div>
   </div>`;
 }
@@ -457,6 +458,7 @@ function upcomingList(n, days) {
   }
   return out.slice(0, n);
 }
+const jPill = i => i < 1 ? '' : `<span class="jx ${i <= 3 ? 'j3' : i <= 7 ? 'j7' : ''}">${S.lang === 'en' ? 'D' : 'J'}-${i}</span>`;
 const whenLabel = (i, k) => i === 0 ? 'aujourd’hui' : i === 1 ? 'demain' : i < 7 ? JOURS[parseKey(k).getDay()] + ' ' + parseKey(k).getDate() : parseKey(k).getDate() + ' ' + MC[parseKey(k).getMonth()];
 
 // ---------------------------------------------------------------- vues
@@ -476,7 +478,7 @@ function vDashboard() {
     <div class="col" style="flex:1 1 300px;max-width:440px">
       ${go ? `<section class="card"><div class="lbl">Rappel trajet</div><b>Pars à ${hm(go.start - go.trajet)}</b> <span class="ink2">pour ${esc(go.title)} · ${esc(go.lieu)}, ${go.trajet} min de trajet</span><div style="margin-top:10px">${navBtns(go)}</div></section>` : ''}
       <section class="card col" style="gap:10px"><div class="top"><b>À venir</b><a href="#annee" class="small muted ml" style="text-decoration:none">Voir l’année →</a></div>
-        ${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${whenLabel(x.i, x.k)}</span></div>`).join('') || '<span class="muted">Rien dans les 3 prochains mois.</span>'}</section>
+        ${up.map(x => `<div class="lineitem"><span class="bar" style="background:${x.c}"></span><span style="flex:1">${esc(x.t)}</span><span class="muted small">${whenLabel(x.i, x.k)}</span>${jPill(x.i)}</div>`).join('') || '<span class="muted">Rien dans les 3 prochains mois.</span>'}</section>
       ${plans.length ? `<section class="card col" style="gap:10px" aria-label="Tâches en retard"><div class="top"><b>${pend.length} tâche(s) en retard</b><span class="muted small ml">Choisis quoi faire pour chacune</span></div>
         ${plans.map(({ t, rest, s }) => `<div class="odue"><label class="chk" style="align-items:flex-start;gap:10px"><input type="checkbox" class="check" data-act="osel" data-id="${t.id}" ${OUNSEL.has(t.id) ? '' : 'checked'} aria-label="Sélectionner ${esc(t.title)}"><span style="min-width:0"><b>${esc(t.title)}</b><span class="muted small" style="display:block">Prévue ${dayLabel(t.date).toLowerCase()} · reste ${dur(rest)}${progress(t) > 0 ? ` · ${Math.round(progress(t) * 100)} % fait` : ''}</span><span class="small ${s ? 'link' : 'muted'}" style="display:block">${s ? `Proposé : ${dayLabel(s.k).toLowerCase()} à ${hm(s.s)}` : 'Aucun créneau libre sur 7 jours'}</span></span></label>
           <div class="oacts"><button class="btn sm pri" data-act="oreport" data-id="${t.id}">Reporter…</button><button class="btn sm" data-act="odone" data-id="${t.id}">✓ Faite</button><button class="btn sm" data-act="oskip" data-id="${t.id}">Ignorer</button><button class="btn sm" data-act="odel" data-id="${t.id}">Supprimer</button></div></div>`).join('')}
@@ -645,7 +647,7 @@ function timeOptions(from, to, step) { const o = []; for (let m = from; m <= to;
 function vReglages() {
   const sw = (on, act, extra) => `<button class="switch" role="switch" aria-checked="${!!on}" data-act="${act}" ${extra || ''}></button>`;
   const np = 'Notification' in window ? Notification.permission : 'unsupported';
-  return `<div class="top"><h1>${tr('reglages')}</h1></div><div class="grid2">
+  return `<div class="top"><h1>${tr('reglages')}</h1></div><div class="grid2 masonry">
   <section class="card"><h2>Application</h2>
     <div class="set"><span class="grow">${standalone() ? 'Tempo est installé sur cet appareil' : 'Installer Tempo sur cet appareil'}<div class="muted small">Une icône sur ton écran d’accueil ou ton bureau, et Tempo s’ouvre comme une vraie application, même hors ligne.</div></span>${standalone() ? '' : '<button class="btn sm pri" data-act="install">Installer</button>'}</div>
     <div class="set"><span class="grow">Dicter une tâche<div class="muted small">Bouton micro ou touche V : « Dentiste jeudi 14 h, rappel la veille ».</div></span><button class="btn sm" data-act="voice">Essayer</button></div>
@@ -769,8 +771,8 @@ function openTask(pre) {
   pre = pre || {};
   const t = pre.id ? findTask(pre.id) : null, master = t && (t.occ || t.parent) ? findTask(t.master || t.parent) : t && t.rec ? t : null;
   const defRem = String(S.notif.def ?? '15');
-  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, allDay: !!t.allDay, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', lieu: t.lieu, geo: t.geo || null, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
-    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, lieu: '', geo: null, trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '0/0' };
+  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, allDay: !!t.allDay, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', note: t.note || '', lieu: t.lieu, geo: t.geo || null, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
+    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, note: '', lieu: '', geo: null, trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '0/0' };
   if (!t) { const p = M.title && proposed(M.title, M.d); if (p && !pre.d) M.d = p.v; if (M.mat == null) M.mat = firstFree(M.mday, M.d); }
   renderModal();
 }
@@ -821,6 +823,7 @@ function taskModal() {
       <div class="row" style="gap:10px"><div class="f" style="flex:1 1 120px">Longue pause tous les${sel('sqn', M.sq.n, [0, 2, 3, 4, 5, 6].map(v => ({ v, label: v ? v + ' blocs' : 'Jamais' })), v => { M.sq.n = +v; renderModal(); })}</div>
       ${M.sq.n ? `<div class="f" style="flex:1 1 120px">Longue pause${sel('sqlp', M.sq.lp, [10, 15, 20, 25, 30, 45].map(v => ({ v, label: v + ' min' })), v => { M.sq.lp = +v; renderModal(); }, '', 'dur')}</div>` : ''}</div>
       <span class="muted small">${esc(seqLabel({ w: M.sq.w, p: M.sq.p, n: M.sq.n, lp: M.sq.lp }))} · gardée dans ta liste pour les prochaines tâches.</span></div>` : ''}
+    <details class="notebox"${M.note ? ' open' : ''}><summary>Note${M.note ? '' : ' <span class="muted small">(facultatif)</span>'}</summary><textarea class="inp" data-live="note" rows="3" maxlength="2000" placeholder="Code de la porte, questions à poser, infos utiles…">${esc(M.note || '')}</textarea></details>
     <div class="row" style="gap:10px"><div class="f adr" style="flex:2 1 180px"><label for="lieuIn">Adresse (facultatif)</label><input id="lieuIn" class="inp" data-live="lieu" maxlength="120" value="${esc(M.lieu)}" placeholder="Tape une adresse, ex. 10 rue de la Paix Lyon" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="adrList"><div id="adrList" class="adrlist" role="listbox" hidden></div>${M.geo ? '<span class="small link">✓ Adresse précise : Waze ira au bon endroit</span>' : ''}</div><label class="f" style="flex:1 1 100px">Trajet (min)<input class="inp" data-live="trajet" type="number" inputmode="numeric" min="0" max="240" step="5" value="${M.trajet}"></label></div>
     ${M.allDay ? '' : choice('Quand la faire ?', 'mmode', M.mode, [{ v: 'sugg', t: 'Tempo me propose', d: 'Les meilleurs créneaux libres' }, { v: 'manual', t: 'Je choisis moi-même', d: 'Le jour et l’heure de mon choix' }])}
     ${M.mode === 'sugg' ? `<div class="col" style="gap:8px">${sl.map((s, i) => `<button type="button" class="slot" data-act="mpick" data-i="${i}" aria-pressed="${i === M.pick}"><b>${dayLabel(s.k)} ${hm(s.s)} → ${hm(s.s + M.d)}</b>${i === 0 ? ' <span class="small link">· recommandé</span>' : ''}<div class="muted small">${cap(s.why)}</div></button>`).join('') || '<div class="muted">Aucun créneau libre sur 7 jours : choisis toi-même.</div>'}</div>`
@@ -834,7 +837,7 @@ function saveTaskModal(title) {
   const rem = remArr();
   if (M.allDay) pick.s = WAKE();
   if (M.seqCustom) { const q = M.sq; M.seq = q.n ? `${q.w}/${q.p}/${q.n}/${q.lp}` : `${q.w}/${q.p}`; if (!SEQ_PRESETS.includes(M.seq)) S.mySeqs = [M.seq, ...(S.mySeqs || []).filter(x => x !== M.seq)].slice(0, 5); }
-  const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, allDay: !!M.allDay, reminders: rem, lieu: M.lieu.slice(0, 120), geo: M.lieu ? M.geo || null : null, trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
+  const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, allDay: !!M.allDay, reminders: rem, note: (M.note || '').trim().slice(0, 2000), lieu: M.lieu.slice(0, 120), geo: M.lieu ? M.geo || null : null, trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
   const rec = M.recurring ? { freq: M.rec.freq, every: M.rec.every || 1, days: M.rec.freq === 'weekly' ? (M.rec.days.length ? M.rec.days : [parseKey(pick.k).getDay()]) : [], until: M.rec.until && M.rec.until >= pick.k ? M.rec.until : null } : null;
   let t;
   if (M.id) {
@@ -885,12 +888,18 @@ function renderModal() {
       ${o.meals.map((m, i) => `<div class="set"><span class="grow">${MEALS_DEF[i][2]}</span><div class="row" style="gap:8px;flex-wrap:nowrap"><div style="width:110px">${sel('ovm' + i, m.s, timeOptions(i === 0 ? 300 : i === 1 ? 600 : 1020, i === 0 ? 660 : i === 1 ? 960 : 1380, 15), v => { M.ov.meals[i].s = +v; renderModal(); })}</div><div style="width:130px">${sel('ovd' + i, m.d, [{ v: 0, label: 'Pas de repas' }, { v: 15, label: '15 min' }, { v: 30, label: '30 min' }, { v: 45, label: '45 min' }, { v: 60, label: '1 h' }, { v: 90, label: '1 h 30' }, { v: 120, label: '2 h' }], v => { M.ov.meals[i].d = +v; renderModal(); })}</div></div></div>`).join('')}
       <div class="set"><span class="grow">Coucher</span><div style="width:130px">${sel('ovb', o.bed, timeOptions(1140, 1500, 15).map(x => ({ ...x, label: hm(x.v % 1440) })), v => { M.ov.bed = +v; renderModal(); })}</div></div>
       <div class="row" style="gap:8px;justify-content:flex-end;margin-top:6px">${ovOf(M.k) ? '<button type="button" class="btn" data-act="ovreset">Revenir aux horaires habituels</button>' : ''}<button type="button" class="btn pri" data-act="ovsave">Enregistrer pour ce jour</button></div></div>`;
+  } else if (M.kind === 'vtext') {
+    h = `<form class="modal" data-form="vtext"><div class="top"><h2>Dicter une tâche</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
+      <div class="okline small">${voiceHint()}</div>
+      <input class="inp" name="q" maxlength="200" autocomplete="off" placeholder="« Dentiste jeudi 14h 1h rappel la veille »" aria-label="Ta tâche, un objectif ou une habitude">
+      <div class="muted small">Tu peux aussi commencer par « Objectif » ou « Habitude ».</div>
+      <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Continuer</button></div></form>`;
   } else if (M.kind === 'goal') {
-    h = `<form class="modal" data-form="goal"><div class="top"><h2>Nouvel objectif</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Objectif<input class="inp" name="title" required maxlength="100" placeholder="Lancer mon site"></label><div class="f">Échéance${datef('gdue', M.due, v => { M.due = v; renderModal(); })}</div>
+    h = `<form class="modal" data-form="goal"><div class="top"><h2>Nouvel objectif</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Objectif<input class="inp" name="title" required maxlength="100" placeholder="Lancer mon site" value="${esc(M.title || '')}"></label><div class="f">Échéance${datef('gdue', M.due, v => { M.due = v; renderModal(); })}</div>
       <label class="f">Étapes, une par ligne : nom ; durée en minutes<textarea name="parts" rows="5" class="inp" maxlength="2000">${esc(M.parts)}</textarea></label>
       <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Créer</button></div></form>`;
   } else if (M.kind === 'habit') {
-    h = `<form class="modal" data-form="habit"><div class="top"><h2>Nouvelle habitude</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Nom<input class="inp" name="name" required maxlength="60" placeholder="Boire 1,5 L d’eau"></label><div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Ajouter</button></div></form>`;
+    h = `<form class="modal" data-form="habit"><div class="top"><h2>Nouvelle habitude</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Nom<input class="inp" name="name" required maxlength="60" placeholder="Boire 1,5 L d’eau" value="${esc(M.name || '')}"></label><div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Ajouter</button></div></form>`;
   } else if (M.kind === 'more') {
     h = `<div class="modal"><div class="top"><h2>${tr('plus')}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>${['stats', 'objectifs', 'partage', 'reglages'].map(v => `<a href="#${v}" class="btn" style="justify-content:flex-start" data-act="close">${tr(v)}${v === 'partage' && S.inbox.length ? ` <span class="badge">${S.inbox.length}</span>` : ''}</a>`).join('')}<div class="lbl" style="margin-top:6px">Catégories</div><div class="chipline">${S.cats.map(c => `<button class="tag" style="padding:6px 10px;background:color-mix(in srgb, ${c.color} 20%, var(--surf))" data-act="editcat" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="tag" style="padding:6px 10px" data-act="newcat">+ Nouvelle</button></div></div>`;
   } else if (M.kind === 'confirm') {
@@ -920,7 +929,7 @@ function renderAuth() {
     <div class="f">Ville, pour les vacances scolaires${sel('ozone', AUTH.zone || 'A', ZONES, v => { AUTH.zone = v; renderAuth(); })}</div>
     <label class="chk small"><input type="checkbox" class="check" name="sample" ${S.tasks.length ? '' : 'checked'}> Découvrir d’abord avec un exemple (tu reviens à ton planning vide en un clic)</label>
     <button class="btn pri">Commencer</button></form>`;
-  A.innerHTML = `<div class="auth"><div class="authc"><div class="logo" style="font-size:30px">tempo<b>.</b></div><h1 style="font-size:24px">${AUTH.step === 'onboard' ? 'Faisons connaissance' : 'Ton temps, enfin bien rangé'}</h1><p class="ink2" style="margin:0">${AUTH.step === 'onboard' ? 'Deux réponses pour régler tes vacances et ton planning.' : 'Tempo apprend combien de temps prennent vraiment tes tâches et les place au meilleur moment de ta journée.'}</p>${body}</div></div>`;
+  A.innerHTML = `<div class="auth"><div class="authc"><div class="logo" style="font-size:30px"><img class="lm" src="../assets/icons/mark.svg" alt="">tempo<b>.</b></div><h1 style="font-size:24px">${AUTH.step === 'onboard' ? 'Faisons connaissance' : 'Ton temps, enfin bien rangé'}</h1><p class="ink2" style="margin:0">${AUTH.step === 'onboard' ? 'Deux réponses pour régler tes vacances et ton planning.' : 'Tempo apprend combien de temps prennent vraiment tes tâches et les place au meilleur moment de ta journée.'}</p>${body}</div></div>`;
 }
 
 function copyLink(link) { const ok = () => toast('E-mail non envoyé : le lien est copié, colle-le dans un message'); if (navigator.clipboard) navigator.clipboard.writeText(link).then(ok, () => toast('Lien à transmettre : ' + link)); else toast('Lien à transmettre : ' + link); }
@@ -1463,6 +1472,7 @@ document.addEventListener('drop', e => { const li = DRAG && dragEl(e); if (!li) 
 document.addEventListener('input', e => {
   if (e.target.closest && e.target.closest('.popsearch') && POP) { const q = e.target.value.trim().toLowerCase(); POP.el.querySelectorAll('.opt').forEach(o => o.hidden = !!q && !o.textContent.toLowerCase().includes(q)); return; }
   const l = e.target.dataset.live; if (!l || !M) return;
+  if (l === 'note') { M.note = e.target.value; return; }
   if (l === 'title') { M.title = e.target.value; clearTimeout(M.tm); M.tm = setTimeout(() => { if (!M) return; const p = proposed(M.title, M.d); if (p && !M.userD && p.v !== M.d) { M.d = p.v; renderModal(); } }, 500); }
   else if (l === 'cname') M.name = e.target.value;
   else if (l === 'ncname') M.newCat.name = e.target.value;
@@ -1489,10 +1499,20 @@ async function installApp() {
 // ---------------------------------------------------------------- dictée vocale (bouton micro, touche V)
 const SPEECH = window.SpeechRecognition || window.webkitSpeechRecognition;
 const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-let VOICE = null;
+let VOICE = null, VOICE_OFF = false;
+// Secours quand le navigateur ne fait pas la dictée : un champ où dicter avec l'outil du système.
+function voiceHint() {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|Android/.test(ua)) return 'Touche le micro de ton clavier et dis ta tâche.';
+  if (/Mac/.test(ua)) return 'Appuie deux fois sur la touche Fn (ou 🌐) pour dicter avec ton Mac.';
+  if (/Windows/.test(ua)) return 'Appuie sur Windows + H pour dicter avec Windows.';
+  return 'Utilise la dictée de ton système pour remplir ce champ.';
+}
+function voiceType() { closePop(); M = { kind: 'vtext' }; renderModal(); setTimeout(() => { const i = document.querySelector('[data-form="vtext"] input'); if (i) i.focus(); }, 50); }
+
 function voiceStart() {
   if (VOICE) { voiceStop(false); return; }
-  if (!SPEECH) { openTask(); M.mode = 'sugg'; renderModal(); toast('La dictée n’est pas disponible sur ce navigateur : utilise le micro de ton clavier'); return; }
+  if (!SPEECH || VOICE_OFF) { voiceType(); return; }
   closePop(); if (M) closeModal();
   const rec = new SPEECH(); rec.lang = S.lang === 'en' ? 'en-GB' : 'fr-FR'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
   const v = VOICE = { rec, txt: '', fin: '', err: '', cancel: false, done: false };
@@ -1506,7 +1526,8 @@ function voiceEnd(v) {
   if (v.done) return; v.done = true; if (VOICE === v) { VOICE = null; voiceDraw(); } if (v.cancel) return;
   const q = (v.fin || v.txt).trim();
   if (q) { quickAdd(q); return; }
-  toast(v.err === 'not-allowed' || v.err === 'service-not-allowed' ? 'Autorise le micro pour Tempo dans ton navigateur' : v.err === 'network' ? 'La dictée a besoin d’une connexion internet' : 'Je n’ai rien entendu, réessaie');
+  if (v.err === 'network' || v.err === 'service-not-allowed' || v.err === 'language-not-supported') { VOICE_OFF = true; voiceType(); toast('Ton navigateur ne peut pas faire la dictée : utilise celle de ton système'); return; }
+  toast(v.err === 'not-allowed' ? 'Autorise le micro pour Tempo dans ton navigateur' : 'Je n’ai rien entendu, réessaie');
 }
 function voiceStop(cancel) {
   const v = VOICE; if (!v) return; v.cancel = !!cancel;
@@ -1521,7 +1542,25 @@ function voiceDraw() {
     <div class="small muted">La reconnaissance vocale est faite par ton navigateur (Google, Apple ou Microsoft).</div></div></div>` : '';
   const b = L.querySelector('[data-act="vstop"]'); if (b) b.focus();
 }
-function quickAdd(q) { const o = parseQuick(q); openTask({ title: o.title, d: o.d || undefined, day: o.day, at: o.at });
+// « Objectif … » et « Habitude … » (écrits ou dictés) ouvrent la bonne fenêtre, déjà remplie.
+function quickGoalHabit(q) {
+  let m = q.match(/^\s*(?:nouvel? )?(?:objectif|goal|new goal)\s*:?\s+(.+)$/i);
+  if (m) {
+    let rest = m[1], parts = '';
+    const st = rest.match(/[,;]?\s*(?:avec (?:les )?étapes|étapes|with steps|steps)\s*:?\s*(.+)$/i);
+    if (st) { parts = st[1].split(/\s*(?:,|;| puis | et | then | and )\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 30).map(x => cap(x) + ' ; 30').join('\n'); rest = rest.slice(0, st.index); }
+    const o = parseQuick(rest);
+    const title = cap(o.title.replace(/\s+(?:pour|avant|d’ici|d'ici|by|before|for|le|on)\s*$/i, '').trim()).slice(0, 100);
+    M = { kind: 'goal', title, due: o.day || key(addDays(new Date(), 21)), parts }; renderModal(); return true;
+  }
+  m = q.match(/^\s*(?:nouvelle )?(?:habitude|habit|new habit)\s*:?\s+(.+)$/i);
+  if (m) {
+    const name = cap(m[1].replace(/\s*(?:tous les jours|chaque jour|quotidienne(?:ment)?|every day|daily)\s*$/i, '').trim()).slice(0, 60);
+    M = { kind: 'habit', name }; renderModal(); return true;
+  }
+  return false;
+}
+function quickAdd(q) { if (quickGoalHabit(q)) return; const o = parseQuick(q); openTask({ title: o.title, d: o.d || undefined, day: o.day, at: o.at });
     if (o.cat) M.cat = o.cat; if (o.imp) M.importance = o.imp; if (o.fixed) M.movable = false; if (o.allDay) M.allDay = true; if (o.lieu) M.lieu = o.lieu;
     if (o.rem.length) M.reminders = [...new Set(o.rem)].join(',');
     if (o.rec) { M.recurring = true; M.rec = o.rec; M.mode = 'manual'; if (!o.day) M.mday = TODAY(); if (M.mat == null) M.mat = 540; }
@@ -1530,8 +1569,9 @@ function quickAdd(q) { const o = parseQuick(q); openTask({ title: o.title, d: o.
     renderModal(); }
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, kind = f.dataset.form;
+  if (kind === 'vtext') { const q = f.q.value.trim(); if (!q) return; closeModal(); quickAdd(q); return; }
   if (kind === 'quick') { const q = f.q.value.trim(); if (!q) { openTask(); M.mode = 'sugg'; renderModal(); return; } quickAdd(q); f.q.value = ''; return; }
-  if (kind === 'addsub') { const t = mut(f.dataset.id), tt = f.t.value.trim().slice(0, 120); if (!tt) return; t.subs.push({ id: uid(), t: tt, d: clamp(+f.d.value || 15, 5, 600), done: false, real: 0 }); save(); render(); return; }
+  if (kind === 'addsub') { const t = mut(f.dataset.id), tt = f.t.value.trim().slice(0, 120); if (!tt) return; t.subs.push({ id: uid(), t: tt, d: +f.d.value ? clamp(+f.d.value, 5, 600) : 0, done: false, real: 0 }); save(); render(); return; }
   if (kind === 'task') { saveTaskModal(f.title.value.trim()); return; }
   if (kind === 'cat') { const name = f.name.value.trim().slice(0, 40); if (!name) return; if (M.id) { const c = catOf(M.id); c.name = name; c.color = M.color; } else S.cats.push({ id: uid(), name, color: M.color, show: true }); closeModal(); save(); render(); return; }
   if (kind === 'ev') { const long = M.type === 'conge' || M.type === 'periode'; S.events.push({ id: uid(), title: f.title.value.trim().slice(0, 80), type: M.type, date: M.date, end: long ? M.end : M.date, yearly: !long }); closeModal(); save(); render(); toast('Ajouté'); return; }

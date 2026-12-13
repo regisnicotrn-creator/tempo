@@ -12,6 +12,11 @@ export const EN_DATES = {
 
 const exact = {
   // dictée vocale et installation
+  'Touche le micro de ton clavier et dis ta tâche.': 'Tap your keyboard’s microphone and say your task.', 'Appuie deux fois sur la touche Fn (ou 🌐) pour dicter avec ton Mac.': 'Press the Fn (or 🌐) key twice to dictate with your Mac.',
+  'Appuie sur Windows + H pour dicter avec Windows.': 'Press Windows + H to dictate with Windows.', 'Utilise la dictée de ton système pour remplir ce champ.': 'Use your system’s dictation to fill in this field.',
+  'Tu peux aussi commencer par « Objectif » ou « Habitude ».': 'You can also start with “Goal” or “Habit”.', 'Continuer': 'Continue', 'Ta tâche, un objectif ou une habitude': 'Your task, a goal or a habit',
+  'Ton navigateur ne peut pas faire la dictée : utilise celle de ton système': 'Your browser can’t do voice input: use your system’s dictation',
+  'Note': 'Note', '(facultatif)': '(optional)', 'Code de la porte, questions à poser, infos utiles…': 'Door code, questions to ask, useful info…', 'Durée en minutes (facultatif)': 'Duration in minutes (optional)',
   'Tempo est installé': 'Tempo is installed', 'Installer Tempo': 'Install Tempo', 'Compris': 'Got it', 'Application': 'App', 'Installer': 'Install', 'Essayer': 'Try it', 'Ouvrir': 'Open',
   'Tempo est installé sur cet appareil': 'Tempo is installed on this device', 'Installer Tempo sur cet appareil': 'Install Tempo on this device',
   'Une icône sur ton écran d’accueil ou ton bureau, et Tempo s’ouvre comme une vraie application, même hors ligne.': 'An icon on your home screen or desktop, and Tempo opens like a real app, even offline.',

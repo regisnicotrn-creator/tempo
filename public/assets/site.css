@@ -194,5 +194,6 @@ dialog .ctas{justify-content:flex-end;margin-top:8px}
 @page hours{size:A4 landscape;margin:8mm}
 .sheet[data-id="hours"]{page:hours}
 .cards.c3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
-.ft .logo{color:var(--ink);font-size:22px;display:inline-block}.ft .logo b{display:inline;color:var(--acc);margin:0}
+.ft .logo{color:var(--ink);font-size:22px;display:inline-flex}.ft .logo b{display:inline;color:var(--acc);margin:0}
 .sheets>h2{margin-top:40px}.sheets>.ctas{margin:14px 0 16px}
+.logo{display:inline-flex;align-items:center}.logo .lm{width:1.15em;height:1.15em;flex:none;margin-right:.35em}
