@@ -413,3 +413,7 @@ button.meal,button.sleep{pointer-events:auto;cursor:pointer;text-align:left;bord
 .promo.ok{border-color:var(--accInk);gap:10px}
 .rorg{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
 .switch[disabled]{opacity:.45;cursor:not-allowed}
+.accw{display:flex;flex-direction:column;gap:14px;max-width:620px}
+.accwhy{margin:0;padding-left:18px;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
+.wantb{border-color:var(--accInk);gap:10px}
+.me.on{background:var(--field)}
