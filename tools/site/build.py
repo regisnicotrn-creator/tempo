@@ -107,8 +107,8 @@ def page(lang, p, link, here):
 {chr(10).join(head)}
 <meta name="theme-color" content="#0D1015">
 {manifest}
-<link rel="icon" href="{A('icons/icon.svg')}" type="image/svg+xml">
-<link rel="apple-touch-icon" href="{A('icons/icon-180.png')}">
+<link rel="icon" href="{A('icons/icon.svg')}?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{A('icons/icon-180.png')}?v=2">
 <link rel="preload" href="{A('fonts/inter-latin.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{A('fonts/spacegrotesk-latin.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{A('site.css')}">
@@ -116,13 +116,13 @@ def page(lang, p, link, here):
 </head>
 <body>
 <a class="skip" href="#main">{esc(C.SKIP)}</a>
-<header class="hd"><div class="wrap"><a class="logo" href="{L(C.HOME)}" aria-label="{esc(C.HOME_LABEL)}"><img class="lm" src="{A('icons/mark.svg')}" alt="">tempo<b>.</b></a>
+<header class="hd"><div class="wrap"><a class="logo" href="{L(C.HOME)}" aria-label="{esc(C.HOME_LABEL)}"><img class="lm" src="{A('icons/mark.svg')}?v=2" alt="">tempo<b>.</b></a>
 <button class="burger" aria-expanded="false" aria-controls="nv" aria-label="{esc(C.MENU)}">{icon('menu')}</button>
 <nav class="nv" id="nv" aria-label="{esc(C.MENU)}">{nav}{lang_link}<a class="btn pri sm" href="{L('/app/')}" data-cta>{esc(C.OPEN)}</a></nav></div></header>
 <main id="main">
 {body}
 </main>
-<footer class="ft"><div class="wrap"><div class="cols"><div><a class="logo" href="{L(C.HOME)}"><img class="lm" src="{A('icons/mark.svg')}" alt="">tempo<b>.</b></a><p style="margin-top:12px;max-width:34ch">{esc(C.TAGLINE)}</p></div>{foot_cols}</div>
+<footer class="ft"><div class="wrap"><div class="cols"><div><a class="logo" href="{L(C.HOME)}"><img class="lm" src="{A('icons/mark.svg')}?v=2" alt="">tempo<b>.</b></a><p style="margin-top:12px;max-width:34ch">{esc(C.TAGLINE)}</p></div>{foot_cols}</div>
 <div class="bot"><span>© {YEAR} Tempo · {esc(C.MADE)}</span><span>{lang_link.replace('class="lang"', 'class=""')}</span></div></div></footer>
 </body>
 </html>

@@ -13,6 +13,7 @@
 import { billingRoutes, stripeWebhook, subOf } from '../_lib/billing.js';
 import { syncRoutes, syncPublicRoutes } from '../_lib/calsync.js';
 import { digestRoutes } from '../_lib/digest.js';
+import { pushRoutes, rebuildQueue, queueNow } from '../_lib/push.js';
 
 export const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
 export const err = (status, error) => json({ error }, status);
@@ -96,6 +97,17 @@ function sharedItems(state, scope, cats, back = 7, days = 68) {
   }
   return out;
 }
+// Notification push « créneau pris par X » (tempo+, si le proche l'a gardée activée)
+async function foyerPush(env, pr, user, fresh, cl) {
+  const peer = await env.DB.prepare(`SELECT u.plan, u.plan_until, ${SEAT_SQL} AS seat, (SELECT json_extract(data, '$.notif.types.foyer') FROM states WHERE user_id = u.id) AS f FROM users u WHERE u.id = ?2`).bind(now(), pr.peer_id).first();
+  if (!peer || !isPlus(env, peer) || peer.f === 0) return;
+  const p2 = n => String(n).padStart(2, '0'), hmS = m => p2(Math.floor(m / 60) % 24) + ':' + p2(m % 60);
+  for (const x of fresh) {
+    if (pr.level === 'cats' && !cl.includes(x.cat)) continue;
+    const when = x.date.slice(8) + '/' + x.date.slice(5, 7) + (x.allDay ? ', toute la journée' : ' ' + hmS(x.start) + '–' + hmS(x.start + x.dur));
+    await queueNow(env, pr.peer_id, user.id + '|' + x.date + '|' + x.start, { title: 'Créneau pris par ' + (user.name || 'un proche'), body: when + (pr.level !== 'busy' && x.title ? ' · ' + x.title : ''), url: '/app/#commun' });
+  }
+}
 // Créneaux nouveaux entre deux versions du planning (tâches ajoutées ou déplacées, dans les 60 prochains jours).
 function newSlots(before, after) {
   const old = new Map((before.tasks || []).map(t => [t.id, t])), today = kd(new Date()), lim = kd(new Date(Date.now() + 60 * 864e5)), out = [];
@@ -160,7 +172,7 @@ export async function onRequest(ctx) {
         if (u.seat && !(s && ['active', 'trialing', 'past_due'].includes(s.status) && (!s.until || s.until > now()))) { const o = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(u.seat).first(); sub = { kind: 'invite', by: o ? o.name : '', source: 'seat', status: 'active' }; }
         prefs = await env.DB.prepare('SELECT daily_at, weekly FROM mail_prefs WHERE user_id = ?').bind(u.id).first();
       }
-      return json({ user: u ? { email: u.email, name: u.name, plus: isPlus(env, u), sub, prefs } : null, google: !!env.GOOGLE_CLIENT_ID, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), pay: !!env.STRIPE_SECRET_KEY, traffic: !!env.TOMTOM_KEY });
+      return json({ user: u ? { email: u.email, name: u.name, plus: isPlus(env, u), sub, prefs } : null, google: !!env.GOOGLE_CLIENT_ID, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), pay: !!env.STRIPE_SECRET_KEY, traffic: !!env.TOMTOM_KEY, push: !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) });
     }
     { const r = await syncPublicRoutes(env, req, path, method, url, appUrl, currentUser); if (r) return r; }
 
@@ -288,10 +300,12 @@ export async function onRequest(ctx) {
               const { cat, ...pl } = x;
               await env.DB.prepare('INSERT INTO events (user_id, from_id, payload, created_at) VALUES (?, ?, ?, ?)').bind(pr.peer_id, user.id, JSON.stringify(pr.level === 'busy' ? { date: x.date, start: x.start, dur: x.dur, allDay: x.allDay } : pl), at).run();
             }
+            await foyerPush(env, pr, user, fresh, cl).catch(() => { });
           }
           await env.DB.prepare('DELETE FROM events WHERE created_at < ?').bind(at - 30 * 864e5).run();
         }
       }
+      await rebuildQueue(env, user.id, body.data).catch(() => { }); // notifications push à venir
       return json({ ok: true, updatedAt: at });
     }
     if (path === '/shares' && method === 'POST') {
@@ -424,7 +438,7 @@ export async function onRequest(ctx) {
       return json({ ok: true, sent });
     }
     // Lot 4 : paiement et codes promo, synchro des agendas, e-mails et trafic.
-    for (const routes of [billingRoutes, syncRoutes, digestRoutes]) { const r = await routes(env, req, path, method, user, appUrl, plus, url); if (r) return r; }
+    for (const routes of [billingRoutes, syncRoutes, digestRoutes, pushRoutes]) { const r = await routes(env, req, path, method, user, appUrl, plus, url); if (r) return r; }
     // ---------- tempo+ : lien d'abonnement au calendrier
     if (path === '/cal' && method === 'POST') {
       if (!plus) return err(402, 'Le lien d’abonnement fait partie de tempo+');

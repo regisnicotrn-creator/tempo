@@ -417,3 +417,11 @@ button.meal,button.sleep{pointer-events:auto;cursor:pointer;text-align:left;bord
 .accwhy{margin:0;padding-left:18px;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
 .wantb{border-color:var(--accInk);gap:10px}
 .me.on{background:var(--field)}
+/* Lot 5 : semaine réussie (bilan en grand et confettis) */
+.confetti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60}
+.bilanw{text-align:center;gap:14px;max-width:440px}
+.bwin{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0 2px}
+.bwrate{font-family:'Space Grotesk',Inter,sans-serif;font-size:64px;font-weight:700;line-height:1;background:linear-gradient(135deg,var(--acc),color-mix(in srgb,var(--acc) 45%,#FBBF24));-webkit-background-clip:text;background-clip:text;color:transparent;animation:bwpop .6s cubic-bezier(.2,1.6,.4,1) both}
+.bwin h2{margin:4px 0 0;font-size:22px}
+@keyframes bwpop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.bwrate{animation:none}}

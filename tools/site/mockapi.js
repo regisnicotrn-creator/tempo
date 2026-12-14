@@ -14,6 +14,17 @@
   };
   const items = (id, busy) => { const out = []; for (let i = -7; i < 120; i++) { const d = new Date(); d.setDate(d.getDate() + i); (PAT[id][d.getDay()] || []).forEach(([s, e, t]) => out.push(busy ? { date: kd(d), start: s, dur: e - s } : { date: kd(d), start: s, dur: e - s, title: t })); } if (id === 'marie') out.push({ date: day(9), start: 0, dur: 1440, allDay: true, title: 'Séminaire à Nantes' }); return out; };
   const seed = () => { db.people = [{ id: 'marie', name: 'Marie', give: 'all', giveCats: [], see: 'all' }, { id: 'leo', name: 'Léo', give: 'all', giveCats: [], see: 'all' }, { id: 'paul', name: 'Paul', give: 'busy', giveCats: [], see: 'busy' }]; db.groups = [{ id: 'gcouple', name: 'Couple', kind: 'couple', members: ['marie'] }, { id: 'gfam', name: 'Famille', kind: 'famille', members: ['marie', 'leo'] }, { id: 'gamis', name: 'Amis', kind: 'amis', members: ['paul'] }]; };
+  // Notifications push simulées : l'aperçu n'a pas de vrai service worker ni d'autorisation du navigateur.
+  try {
+    let perm = 'default'; const fakeSub = { endpoint: 'https://push.exemple/apercu', toJSON: () => ({ endpoint: 'https://push.exemple/apercu', keys: { p256dh: 'x', auth: 'y' } }), unsubscribe: async () => true };
+    let subbed = false; const reg = { pushManager: { getSubscription: async () => subbed ? fakeSub : null, subscribe: async () => { subbed = true; return fakeSub; } }, showNotification: async (t, o) => window.__mockNotif(t, o && o.body) };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve(reg), register: async () => reg, addEventListener() { }, controller: null } });
+    if (!window.PushManager) window.PushManager = function () { };
+    const N = function (t, o) { window.__mockNotif(t, o && o.body); };
+    Object.defineProperty(N, 'permission', { get: () => perm }); N.requestPermission = async () => (perm = 'granted');
+    window.Notification = N;
+    window.__mockNotif = (t, b) => { const d = document.createElement('div'); d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;top:14px;right:14px;z-index:99;max-width:320px;background:#1d232c;color:#E8ECF1;border:1px solid #2c3440;border-radius:14px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);font:14px Inter,system-ui,sans-serif;display:flex;gap:10px;align-items:flex-start'; d.innerHTML = '<img src="../assets/icons/icon-192.png" width="36" height="36" style="border-radius:9px" alt=""><div><b style="display:block"></b><span style="color:#B4BDC9"></span><div style="color:#8B95A3;font-size:11px;margin-top:4px">Notification (aperçu)</div></div>'; d.querySelector('b').textContent = t; d.querySelector('span').textContent = b || ''; document.body.appendChild(d); setTimeout(() => d.remove(), 6000); };
+  } catch (e) { }
   const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json' } });
   const orig = window.fetch.bind(window);
   let pending = [];
@@ -23,7 +34,7 @@
     const i = url.pathname.indexOf('/api/'); if (i < 0) return orig(u, o);
     const p = url.pathname.slice(i + 4), m = (o.method || 'GET').toUpperCase(), b = o.body ? JSON.parse(o.body) : {};
     await new Promise(r => setTimeout(r, 200));
-    if (p === '/me' && m === 'GET') return J({ user: db.auth ? { email: db.email, name: db.name, plus: db.plus, sub: db.sub || null, prefs: db.prefs || null } : null, google: false, mail: true, pay: true, traffic: true });
+    if (p === '/me' && m === 'GET') return J({ user: db.auth ? { email: db.email, name: db.name, plus: db.plus, sub: db.sub || null, prefs: db.prefs || null } : null, google: false, mail: true, pay: true, traffic: true, push: true });
     if (p === '/auth/magic') { db.email = b.email || db.email; keep(); return J({ ok: true }); }
     if (p === '/auth/code') { db.auth = true; db.name = b.name || db.email.split('@')[0]; keep(); return J({ ok: true, user: { email: db.email, name: db.name } }); }
     if (p === '/auth/logout') { db.auth = false; keep(); return J({ ok: true }); }
@@ -45,6 +56,9 @@
     if (p.startsWith('/seats/')) { const x = db.people.find(y => y.id === p.split('/')[2]); if (x) x.seat = false; keep(); return J({ ok: true }); }
     if (p === '/mailprefs') { db.prefs = { daily_at: b.daily_at, weekly: b.weekly ? 1 : 0 }; keep(); return J({ ok: true, mail: true }); }
     if (p === '/mail/test') return J({ ok: true });
+    if (p === '/push/key') return J({ key: 'BO_UtHiaEzWMJiavP6LpGRIJN3-n2mYbRGnXqI8FIS70JgsyLa3JN-wqAF9Zc-U36YNy4lfpG_eIFUIQc3-PevM' });
+    if (p === '/push/sub') return J({ ok: true });
+    if (p === '/push/test') { setTimeout(() => window.__mockNotif && window.__mockNotif('Tempo', 'Les notifications fonctionnent sur cet appareil ✓'), 900); return J({ ok: true, sent: 1, devices: 1 }); }
     if (p.startsWith('/route')) { const dl = 4 + Math.round(Math.random() * 10); return J({ min: 18 + dl, delay: dl, usual: 18, km: 9.4 }); }
     db.sync = db.sync || { google: { label: 'Google Agenda', available: true, connected: false }, outlook: { label: 'Outlook', available: true, connected: false } };
     if (p === '/sync' && m === 'GET') return J({ providers: db.sync });

@@ -16,8 +16,11 @@
   "workers_dev": true,
   "preview_urls": true,
   "observability": { "enabled": true },
-  // Tâche planifiée : e-mails tempo+ et synchro des agendas (voir functions/_lib/digest.js)
-  "triggers": { "crons": ["*/15 * * * *"] },
+  // Tâches planifiées : notifications push chaque minute (functions/_lib/push.js),
+  // e-mails tempo+ et synchro des agendas toutes les 15 minutes (functions/_lib/digest.js)
+  // Clé publique des notifications push (la clé privée VAPID_PRIVATE_KEY est un secret Cloudflare).
+  "vars": { "VAPID_PUBLIC_KEY": "BO_UtHiaEzWMJiavP6LpGRIJN3-n2mYbRGnXqI8FIS70JgsyLa3JN-wqAF9Zc-U36YNy4lfpG_eIFUIQc3-PevM" },
+  "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
   // Base D1 « tempo » (comptes, synchro, foyer, lien d'abonnement). Schéma : schema.sql
   "d1_databases": [
     { "binding": "DB", "database_name": "tempo", "database_id": "529f66f5-958c-4d90-b290-e7d3c5db301f" }

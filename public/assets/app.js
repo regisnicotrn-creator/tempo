@@ -72,7 +72,7 @@ function blank() {
     tasks: [], events: [], history: {}, habits: [], goals: [], inbox: [], sent: [], shares: [], dismissed: [], notified: {}, book: [], memo: {},
     a11y: { size: 100, cb: false }, rhythm: { wake: 420, bed: 1380 }, notif: { def: 15, birthdays: 3, types: {} }, dayOv: {},
     filters: { hol: true, fer: true, anniv: true, conge: true },
-    sync: { google: false, outlook: false, apple: false }, mailp: { at: null, weekly: false }, home: null, geoOn: false, bilanSeen: null,
+    sync: { google: false, outlook: false, apple: false }, mailp: { at: null, weekly: false }, home: null, geoOn: false, bilanSeen: null, bilanParty: null,
     run: null, sel: null, day: TODAY(), weekOff: 0, month: null, year: null, statsRange: 30
   };
 }
@@ -655,8 +655,9 @@ function vPartage() {
 }
 const remLabel = m => m % 1440 === 0 ? (m === 1440 ? 'la veille' : m / 1440 + ' jours avant') : m >= 60 && m % 60 === 0 ? m / 60 + ' h avant' : m >= 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) + ' avant' : m + ' min avant';
 const REM_PRESETS = [5, 15, 30, 60, 180, 1440, 2880];
-const NTYPES = [['rappels', 'Rappels de mes tâches', 'Ceux que tu choisis pour chaque tâche (15 min, 1 h, la veille…)'], ['debut', 'Début d’une tâche', 'À l’heure prévue'], ['fin', 'Fin imminente', '5 minutes avant la fin d’une tâche ou du minuteur'], ['depart', 'Heure de départ', 'Quand il faut partir pour une tâche avec trajet'], ['matin', 'Résumé du matin', 'Le programme du jour, au lever'], ['bilan', 'Bilan de la semaine', 'Le dimanche à 18 h, avec tempo+'], ['retard', 'Tâches en retard', 'Un rappel à 18 h s’il reste des tâches à reporter'], ['anniv', 'Anniversaires', 'Selon le délai choisi plus bas'], ['foyer', 'Créneaux pris par mes proches', 'Quand un proche prend un nouveau créneau (tempo+)']];
-const notifOn = k => (S.notif.types || {})[k] !== false;
+const NTYPES = [['rappels', 'Rappels de mes tâches', 'Ceux que tu choisis pour chaque tâche (15 min, 1 h, la veille…)'], ['debut', 'Début d’une tâche', 'À l’heure prévue'], ['fin', 'Fin imminente', '5 minutes avant la fin d’une tâche ou du minuteur'], ['depart', 'Heure de départ', 'Quand il faut partir pour une tâche avec trajet'], ['matin', 'Résumé du matin', 'Le programme du jour, au lever'], ['bilan', 'Bilan de la semaine', 'Le dimanche à 18 h, avec des confettis si tu as tout fait'], ['retard', 'Tâches en retard', 'Un rappel à 18 h s’il reste des tâches à reporter'], ['anniv', 'Anniversaires', 'Selon le délai choisi plus bas'], ['foyer', 'Créneaux pris par mes proches', 'Quand un proche prend un nouveau créneau']];
+const PLUS_N = ['depart', 'matin', 'bilan', 'foyer']; // notifications réservées à tempo+
+const notifOn = k => (!PLUS_N.includes(k) || isPlus()) && (S.notif.types || {})[k] !== false;
 const REM = [{ v: '0', label: 'Aucun rappel' }, { v: '15', label: '15 min avant' }, { v: '60', label: '1 h avant' }, { v: '15,60', label: '1 h et 15 min avant' }, { v: '1440', label: 'La veille' }];
 function timeOptions(from, to, step) { const o = []; for (let m = from; m <= to; m += step) o.push({ v: m, label: hm(m) }); return o; }
 function vReglages() {
@@ -692,10 +693,10 @@ function vReglages() {
     ${mealsCfg().map((m, i) => `<div class="set"><span class="grow">${MEALS_DEF[i][2]}</span><div class="row" style="gap:8px;flex-wrap:nowrap"><div style="width:110px">${sel('meal' + i, m.s, timeOptions(i === 0 ? 300 : i === 1 ? 600 : 1020, i === 0 ? 600 : i === 1 ? 900 : 1320, 15), v => { const c = mealsCfg().map(x => ({ ...x })); c[i].s = +v; S.rhythm.meals = c; save(); render(); })}</div><div style="width:130px">${sel('meald' + i, m.d, [{ v: 0, label: 'Pas de repas' }, { v: 15, label: '15 min' }, { v: 30, label: '30 min' }, { v: 45, label: '45 min' }, { v: 60, label: '1 h' }, { v: 90, label: '1 h 30' }], v => { const c = mealsCfg().map(x => ({ ...x })); c[i].d = +v; S.rhythm.meals = c; save(); render(); })}</div></div></div>`).join('')}
     <div class="muted small" style="padding:4px 0 8px">Tempo ne propose jamais de tâche pendant tes repas. Choisis « Pas de repas » pour libérer ce créneau.</div>
     <div class="lbl" style="margin-top:14px">Notifications que je veux recevoir</div>
-    ${NTYPES.map(([k, t, d]) => `<div class="set"><span class="grow">${t}<div class="muted small">${d}</div></span><button type="button" class="switch" role="switch" aria-checked="${notifOn(k)}" data-act="ntype" data-k="${k}" aria-label="${t}"></button></div>`).join('')}
+    ${NTYPES.map(([k, t, d]) => PLUS_N.includes(k) && !isPlus() ? `<div class="set"><span class="grow">${t} ${PLUSB}<div class="muted small">${d}</div></span><a class="btn sm" href="#offres">Débloquer</a></div>` : `<div class="set"><span class="grow">${t}${PLUS_N.includes(k) ? ' ' + PLUSB : ''}<div class="muted small">${d}</div></span><button type="button" class="switch" role="switch" aria-checked="${notifOn(k)}" data-act="ntype" data-k="${k}" aria-label="${t}"></button></div>`).join('')}
     <div class="set"><span class="grow">Rappel par défaut des nouvelles tâches</span><div style="width:210px">${sel('defrem', String(S.notif.def ?? 15).replace(/^$/, '0'), REM, v => { S.notif.def = v; save(); render(); })}</div></div>
     <div class="set"><span class="grow">Rappel des anniversaires</span><div style="width:210px">${sel('bday', S.notif.birthdays, [{ v: 0, label: 'Le jour même' }, { v: 1, label: 'La veille' }, { v: 3, label: '3 jours avant' }, { v: 7, label: 'Une semaine avant' }], v => { S.notif.birthdays = +v; save(); render(); })}</div></div>
-    <div class="set"><span class="grow">Notifications du navigateur<div class="muted small">${np === 'granted' ? 'Activées. Elles s’affichent tant que Tempo est ouvert dans un onglet ou installé.' : np === 'denied' ? 'Bloquées dans les réglages du navigateur.' : np === 'unsupported' ? 'Non prises en charge par ce navigateur.' : 'Pour recevoir les rappels 1 h et 15 min avant.'}</div></span>${np === 'default' ? '<button class="btn sm pri" data-act="notifperm">Activer</button>' : ''}</div></section>
+    ${pushRow(np)}</section>
   <section class="card"><h2>À propos</h2><p class="ink2" style="margin:8px 0">Tempo fonctionne d’abord sur ton appareil : rien ne part sur Internet sans compte. Aucun traceur publicitaire, aucune police ou ressource chargée depuis un autre site.</p><p class="muted small" style="margin:0">Polices Inter et Space Grotesk sous licence SIL Open Font License 1.1.</p></section></div>`;
 }
 
@@ -906,6 +907,7 @@ function renderModal() {
   else if (M.kind === 'group') h = groupModal();
   else if (M.kind === 'report') h = reportModal();
   else if (M.kind === 'reorg') h = reorgModal();
+  else if (M.kind === 'bilan') h = bilanModal();
   else if (M.kind === 'cat') {
     const c = M.id ? catOf(M.id) : { name: '' }; M.color = M.color || c.color || freeColors()[0] || PALETTE[0];
     h = `<form class="modal" data-form="cat"><div class="top"><h2>${M.id ? 'Modifier la catégorie' : 'Nouvelle catégorie'}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div><label class="f">Nom<input class="inp" name="name" maxlength="40" value="${esc(M.name ?? c.name)}" required autocomplete="off" data-live="cname"></label>
@@ -1009,7 +1011,7 @@ async function api(path, opts = {}) {
   return data;
 }
 async function detectApi() {
-  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.google = !!me.google; API.mail = !!me.mail; API.pay = !!me.pay; API.traffic = !!me.traffic; API.ok = me.mail !== false || API.google || !!me.user; if (me.user) { if (DEMO) return; S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email, plus: !!me.user.plus, sub: me.user.sub || null }; await pullState(); if (me.user.prefs) S.mailp = { at: me.user.prefs.daily_at, weekly: !!me.user.prefs.weekly }; fetchInbox(); loadPeople(); loadSync().then(() => { syncRun(false); if (view() === 'reglages') render(); }); wantGo(); } else S.user = null; }
+  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.google = !!me.google; API.mail = !!me.mail; API.pay = !!me.pay; API.traffic = !!me.traffic; API.push = !!me.push; API.ok = me.mail !== false || API.google || !!me.user; if (me.user) { if (DEMO) return; S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email, plus: !!me.user.plus, sub: me.user.sub || null }; await pullState(); if (me.user.prefs) S.mailp = { at: me.user.prefs.daily_at, weekly: !!me.user.prefs.weekly }; fetchInbox(); loadPeople(); loadSync().then(() => { syncRun(false); if (view() === 'reglages') render(); }); pushResync(); wantGo(); } else S.user = null; }
   catch (e) { API.ok = e.status > 0 && e.status !== 503; }
 }
 const syncable = () => { const o = { ...S }; delete o.run; delete o.sel; delete o.user; return o; };
@@ -1225,6 +1227,7 @@ function calCard() {
 function fireNotif(title, body, tag, lieu) {
   toast(title + (body ? ' · ' + body : ''));
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (PUSH.on && S.user && !DEMO && SRV_TAG.test(tag || '')) return; // déjà envoyée par le serveur (push), pas de doublon
   const opts = { body, tag, icon: '/assets/icons/icon-192.png', badge: '/assets/icons/icon-192.png', data: lieu ? { waze: wazeUrl(lieu) } : {}, actions: lieu ? [{ action: 'waze', title: 'Y aller avec Waze' }] : [] };
   if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(I18T(title), { ...opts, body: I18T(opts.body) })).catch(() => { });
   else try { const { actions, ...o } = opts; new Notification(I18T(title), { ...o, body: I18T(o.body) }); } catch (e) { }
@@ -1515,6 +1518,7 @@ function render() {
   const fr = $('#main .frise'); if (fr) { if (keepFr != null) fr.scrollLeft = keepFr; else { const nw = fr.querySelector('.now'); fr.scrollLeft = nw ? Math.max(0, nw.offsetLeft - fr.clientWidth * 0.3) : 0; FRISE_AUTO = fr.scrollLeft; } }
   applyTheme(); renderAuth();
   if (M) renderModal();
+  if (v === 'dashboard' && !M) setTimeout(bilanParty, 500);
   if (lastView !== v) { lastView = v; document.title = (v === 'dashboard' ? '' : tr(v) + ' · ') + 'Tempo'; }
 }
 addEventListener('hashchange', async () => { if (await handleLinkHash()) return; SHARED = null; closePop(); render(); scrollTo(0, 0); $('#main').focus({ preventScroll: true }); });
@@ -1729,6 +1733,12 @@ document.addEventListener('click', e => {
     case 'reorg': openReorg(); return;
     case 'rotog': M.plan[+el.dataset.i].on = el.checked; renderModal(); return;
     case 'roapply': reorgApply(); return;
+    case 'confetti': confetti(); return;
+    case 'bilanstats': closeModal(); location.hash = 'stats'; return;
+    case 'pushon': pushEnable(); return;
+    case 'pushoff': pushDisable(); return;
+    case 'pushtest': api('/push/test', { method: 'POST' }).then(r => toast(r.sent ? 'Notification de test envoyée' : 'Aucun appareil n’a répondu : réactive les notifications')).catch(e => toast(e.message || 'Test impossible')); return;
+    case 'bilanparty': M = { kind: 'bilan' }; renderModal(); confetti(); return;
     case 'bilanok': S.bilanSeen = el.dataset.k; save(); render(); return;
     case 'syncon': api('/sync/' + el.dataset.p + '/connect', { method: 'POST', body: '{}' }).then(r => { location.href = r.url; }).catch(e => toast(e.message || 'Connexion impossible')); return;
     case 'syncnow': syncRun(true); return;
@@ -2026,7 +2036,73 @@ function bilanBox() {
     <div class="bsts">${st(b.done + '/' + b.planned, 'tâches faites')}${st(rate + ' %', 'réussite')}${st(dur(b.mins), 'de travail')}</div>
     ${b.top.length ? `<div class="small ink2">Ton temps : ${b.top.map(([c, m]) => `<span style="white-space:nowrap"><span class="dot" style="background:${catOf(c).color};margin-right:4px"></span>${esc(catOf(c).name)} ${dur(m)}</span>`).join(' · ')}</div>` : ''}
     <div class="small ${b.late ? '' : 'ink2'}">${b.late ? `${b.late} tâche${b.late > 1 ? 's' : ''} pas encore faite${b.late > 1 ? 's' : ''}.` : 'Aucune tâche en retard, bravo.'}</div>
-    <div class="row" style="gap:8px">${b.late ? '<button class="btn sm pri" data-act="reorg">Réorganise ma semaine</button>' : ''}<a class="btn sm" href="#stats">Mes statistiques</a></div></section>`;
+    <div class="row" style="gap:8px">${b.late ? '<button class="btn sm pri" data-act="reorg">Réorganise ma semaine</button>' : ''}${rate >= 90 ? '<button class="btn sm pri" data-act="bilanparty">Fêter ça 🎉</button>' : ''}<a class="btn sm" href="#stats">Mes statistiques</a></div></section>`;
+}
+
+// Semaine réussie (90 % ou plus) : le bilan s'ouvre en grand, avec des confettis, une fois par semaine.
+function bilanParty() {
+  if (!isPlus() || M || view() !== 'dashboard') return;
+  const b = bilanWeek(); if (!b || b.done / b.planned < 0.9 || S.bilanParty === b.mon) return;
+  S.bilanParty = b.mon; save(true); M = { kind: 'bilan' }; renderModal(); confetti();
+}
+function bilanModal() {
+  const b = bilanWeek() || { planned: 0, done: 0, mins: 0, late: 0, top: [], mon: '' }, rate = b.planned ? Math.round(b.done / b.planned * 100) : 0, st = (v, l) => `<div class="bst"><b>${v}</b><span class="muted small">${l}</span></div>`;
+  return `<div class="modal bilanw" aria-label="Bilan de la semaine"><div class="top"><span class="plusb">tempo+</span><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
+    <div class="bwin"><div class="bwrate num">${rate} %</div><h2>${rate >= 100 ? 'Semaine parfaite !' : 'Semaine réussie !'}</h2><p class="ink2" style="margin:0">${rate >= 100 ? 'Tu as fait toutes tes tâches prévues. Bravo.' : `Tu as fait ${b.done} tâches sur ${b.planned}. Bravo.`}</p></div>
+    <div class="bsts">${st(b.done + '/' + b.planned, 'tâches faites')}${st(dur(b.mins), 'de travail')}${st(b.late, 'en retard')}</div>
+    ${b.top.length ? `<div class="small ink2" style="text-align:center">Ton temps : ${b.top.map(([c, m]) => `<span style="white-space:nowrap"><span class="dot" style="background:${catOf(c).color};margin-right:4px"></span>${esc(catOf(c).name)} ${dur(m)}</span>`).join(' · ')}</div>` : ''}
+    <div class="row" style="gap:8px;justify-content:center"><button type="button" class="btn" data-act="confetti">Encore des confettis</button><button type="button" class="btn pri" data-act="bilanstats">Mes statistiques</button></div></div>`;
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  cv.className = 'confetti'; cv.width = W * dpr; cv.height = H * dpr; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#5EEAD4', cols = [acc, '#FBBF24', '#F472B6', '#60A5FA', '#A78BFA', '#34D399', '#FB923C'];
+  const P = [...Array(Math.min(220, Math.round(W / 4)))].map((_, i) => { const left = i % 2 === 0; return { x: left ? -10 : W + 10, y: H * (0.55 + Math.random() * 0.25), vx: (left ? 1 : -1) * (4 + Math.random() * 9), vy: -(9 + Math.random() * 11), r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3, w: 6 + Math.random() * 6, h: 4 + Math.random() * 6, c: cols[i % cols.length], round: Math.random() < 0.25 }; });
+  const t0 = performance.now();
+  (function step(t) {
+    const el = t - t0; g.clearRect(0, 0, W, H);
+    for (const p of P) { p.vy += 0.32; p.vx *= 0.985; p.vy = Math.min(p.vy, 7); p.x += p.vx; p.y += p.vy; p.r += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.globalAlpha = Math.max(0, Math.min(1, (4200 - el) / 800)); g.fillStyle = p.c; if (p.round) { g.beginPath(); g.arc(0, 0, p.w / 2.4, 0, 6.28); g.fill(); } else g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2))); g.restore(); }
+    if (el < 4200) requestAnimationFrame(step); else cv.remove();
+  })(t0);
+}
+
+// Notifications push : elles arrivent même quand Tempo est fermé (téléphone, ordinateur, montre connectée reliée au téléphone).
+const PUSHK = 'tempo-push', SRV_TAG = /^(deb|fin|dep|matin|retard|bilan|bday|ev)|\|\d{4}-\d\d-\d\d\|/;
+const PUSH = { key: null, on: localStorage.getItem(PUSHK) === '1', busy: false };
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const b64u8 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function pushSubscribe() {
+  const reg = await navigator.serviceWorker.ready;
+  if (!PUSH.key) PUSH.key = (await api('/push/key')).key;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u8(PUSH.key) });
+  await api('/push/sub', { method: 'POST', body: JSON.stringify({ sub: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+}
+async function pushEnable() {
+  if (!pushSupported()) { toast(isIOS() && !standalone() ? 'Sur iPhone, installe d’abord Tempo sur l’écran d’accueil, puis active les notifications depuis l’appli' : 'Ce navigateur ne gère pas les notifications'); return; }
+  PUSH.busy = true; render();
+  try {
+    if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications refusées : autorise-les dans les réglages du navigateur');
+    await pushSubscribe(); PUSH.on = true; localStorage.setItem(PUSHK, '1'); toast('Notifications activées sur cet appareil');
+  } catch (e) { toast(e.message || 'Activation impossible pour le moment'); }
+  PUSH.busy = false; render();
+}
+async function pushDisable() {
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await api('/push/sub', { method: 'DELETE', body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => { }); await sub.unsubscribe(); } } catch (e) { }
+  PUSH.on = false; localStorage.removeItem(PUSHK); render(); toast('Notifications désactivées sur cet appareil');
+}
+async function pushResync() { if (PUSH.on && S.user && API.push && !DEMO && pushSupported() && Notification.permission === 'granted') try { await pushSubscribe(); } catch (e) { } }
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const d = e.data || {}; if (d.type === 'nav' && VIEWS[d.hash]) location.hash = d.hash; else if (d.type === 'push-resub') pushResync(); });
+function pushRow(np) {
+  const hint = isIOS() && !standalone() ? '<div class="muted small">Sur iPhone et iPad : installe d’abord Tempo sur l’écran d’accueil (bouton Partager › Sur l’écran d’accueil).</div>' : '';
+  if (S.user && API.push && !DEMO) {
+    if (PUSH.on && np === 'granted') return `<div class="set"><span class="grow">Notifications sur cet appareil<div class="muted small">Activées, même quand Tempo est fermé. Elles s’affichent aussi sur ta montre connectée si elle reçoit celles du téléphone.</div></span><button class="btn sm" data-act="pushtest">Tester</button><button class="btn sm" data-act="pushoff">Couper</button></div>`;
+    return `<div class="set"><span class="grow">Recevoir les notifications même Tempo fermé<div class="muted small">${np === 'denied' ? 'Bloquées dans les réglages du navigateur : autorise-les pour ce site, puis réessaie.' : 'Rappels, départ, résumé du matin… directement sur ton téléphone, ton ordinateur et ta montre. À activer sur chaque appareil.'}</div>${hint}</span><button class="btn sm pri" data-act="pushon" ${PUSH.busy ? 'disabled' : ''}>${PUSH.busy ? 'Activation…' : 'Activer'}</button></div>`;
+  }
+  return `<div class="set"><span class="grow">Notifications du navigateur<div class="muted small">${np === 'granted' ? 'Activées. Elles s’affichent tant que Tempo est ouvert dans un onglet ou installé.' : np === 'denied' ? 'Bloquées dans les réglages du navigateur.' : np === 'unsupported' ? 'Non prises en charge par ce navigateur.' : 'Pour recevoir les rappels 1 h et 15 min avant.'}${S.user || DEMO ? '' : ' Avec un compte gratuit, elles arrivent même quand Tempo est fermé.'}</div></span>${np === 'default' ? '<button class="btn sm pri" data-act="notifperm">Activer</button>' : ''}${S.user || DEMO ? '' : '<a class="btn sm" href="#compte">Créer mon compte</a>'}</div>`;
 }
 
 // Agendas connectés (synchro dans les deux sens), e-mails, trajets

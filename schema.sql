@@ -32,3 +32,8 @@ CREATE TABLE IF NOT EXISTS promo_codes (code_hash TEXT PRIMARY KEY, label TEXT N
 CREATE TABLE IF NOT EXISTS promo_uses (code_hash TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL, PRIMARY KEY (code_hash, user_id));
 CREATE TABLE IF NOT EXISTS mail_prefs (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, daily_at INTEGER, weekly INTEGER NOT NULL DEFAULT 0, tz TEXT NOT NULL DEFAULT 'Europe/Paris', last_daily TEXT, last_weekly TEXT);
 CREATE TABLE IF NOT EXISTS cal_links (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL CHECK (provider IN ('google','outlook')), account TEXT, refresh_enc TEXT NOT NULL, map TEXT NOT NULL DEFAULT '{}', last_sync INTEGER, last_error TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, provider));
+-- Lot 5 : notifications push (même appli fermée). Un abonnement par appareil, et la file des envois à venir.
+CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, tz TEXT NOT NULL DEFAULT 'Europe/Paris', created_at INTEGER NOT NULL, built_at INTEGER);
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+CREATE TABLE IF NOT EXISTS push_queue (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, at INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (user_id, key));
+CREATE INDEX IF NOT EXISTS push_queue_at ON push_queue(at);
