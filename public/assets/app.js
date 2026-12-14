@@ -399,7 +399,7 @@ const gmapsUrl = t => { const g = t && t.geo; return 'https://www.google.com/map
 const GMAPS_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg>';
 const navBtns = t => `<div class="navbtns">${wazeBtn(t)}<a class="gmaps" href="${esc(gmapsUrl(t))}" target="_blank" rel="noopener noreferrer" aria-label="Y aller avec Google Maps : ${esc(t.lieu)}">${GMAPS_ICON}<span>Google Maps</span></a></div>`;
 const choice = (label, act, cur, opts) => `<fieldset class="choice"><legend>${label}</legend>${opts.map(o => `<button type="button" data-act="${act}" data-v="${o.v}" aria-pressed="${o.v === cur}"><i aria-hidden="true"></i><span><b>${o.t}</b><small>${o.d}</small></span></button>`).join('')}</fieldset>`;
-const impMark = t => (t.segTxt ? ` <span class="segt">${esc(t.segTxt)}</span>` : '') + (t.importance === 3 ? '<span class="imp" title="Importance haute">!!</span>' : '') + (t.note ? ' <span class="nic" title="Note" aria-label="Note">✎</span>' : '');
+const impMark = t => (t.segTxt ? ` <span class="segt">${esc(t.segTxt)}</span>` : '') + (t.importance === 3 && t.urgent === true ? '<span class="imp" title="Urgente et importante">🔥</span>' : t.importance === 3 ? '<span class="imp" title="Importance haute">!!</span>' : '') + (t.note ? ' <span class="nic" title="Note" aria-label="Note">✎</span>' : '');
 function frise(k) {
   const ts = timed(k).filter(t => catOf(t.cat).show), hrs = [];
   for (let h = Math.ceil(WAKE() / 60); h < BED() / 60; h += 2) hrs.push(`<span>${pad(h)}h</span>`);
@@ -416,7 +416,7 @@ function frise(k) {
 function todoView(t) {
   const p = proposed(t.title, t.est), c = catOf(t.cat), done = t.subs.filter(s => s.done).length;
   return `<div class="col" style="gap:10px">
-    <div class="top" style="gap:6px"><span class="tag" style="color:color-mix(in srgb, ${c.color} 80%, var(--ink));background:color-mix(in srgb, ${c.color} 16%, var(--surf))">${esc(c.name)}</span>${t.occ || t.parent ? `<span class="tag">↻ ${esc(recLabel((findTask(t.master || t.parent) || {}).rec))}</span>` : ''}${!t.movable ? '<span class="tag">non déplaçable</span>' : ''}${t.importance === 3 ? '<span class="tag" style="color:#FB923C">importance haute</span>' : t.importance === 1 ? '<span class="tag">importance basse</span>' : ''}${t.assigned ? `<span class="tag">confiée à ${esc(t.assigned)}</span>` : ''}${t.ext ? `<span class="tag" title="Synchronisé avec ton agenda">${t.ext.p === 'google' ? 'Google Agenda' : 'Outlook'}</span>` : ''}<span class="muted small ml">${t.subs.length ? done + '/' + t.subs.length + ' faites' : ''}</span></div>
+    <div class="top" style="gap:6px"><span class="tag" style="color:color-mix(in srgb, ${c.color} 80%, var(--ink));background:color-mix(in srgb, ${c.color} 16%, var(--surf))">${esc(c.name)}</span>${t.occ || t.parent ? `<span class="tag">↻ ${esc(recLabel((findTask(t.master || t.parent) || {}).rec))}</span>` : ''}${!t.movable ? '<span class="tag">non déplaçable</span>' : ''}${t.importance === 3 && t.urgent === true ? '<span class="tag" style="color:#F87171">urgente et importante</span>' : t.importance === 3 ? '<span class="tag" style="color:#FB923C">importance haute</span>' : t.urgent === true ? '<span class="tag" style="color:#F87171">urgente</span>' : t.importance === 1 ? '<span class="tag">importance basse</span>' : ''}${t.missed && t.status !== 'faite' ? `<span class="tag" title="Pas faite à l’heure prévue : Tempo l’a replacée">replacée${t.missed > 1 ? ' ' + t.missed + ' fois' : ''}</span>` : ''}${t.assigned ? `<span class="tag">confiée à ${esc(t.assigned)}</span>` : ''}${t.ext ? `<span class="tag" title="Synchronisé avec ton agenda">${t.ext.p === 'google' ? 'Google Agenda' : 'Outlook'}</span>` : ''}<span class="muted small ml">${t.subs.length ? done + '/' + t.subs.length + ' faites' : ''}</span></div>
     <h2 style="font-size:19px">${esc(t.title)}</h2>
     <div class="muted small">${dayLabel(t.date)} · ${hm(t.start)} → ${hm(t.start + t.dur)}${t.reminders && t.reminders.length ? ' · rappels ' + t.reminders.slice().sort((a, b) => a - b).map(r => remLabel(r).replace(' avant', '')).join(', ') + ' avant' : ''}</div>
     ${t.lieu ? `<div class="row small ink2" style="gap:8px;align-items:center"><span>${esc(t.lieu)}${trj(t) ? ` · trajet ${trj(t)} min · <b class="link">pars à ${hm(t.start - trj(t))}</b>${trafTxt(t)}` : ''}</span></div>${navBtns(t)}` : ''}
@@ -658,7 +658,7 @@ function vPartage() {
 }
 const remLabel = m => m % 1440 === 0 ? (m === 1440 ? 'la veille' : m / 1440 + ' jours avant') : m >= 60 && m % 60 === 0 ? m / 60 + ' h avant' : m >= 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) + ' avant' : m + ' min avant';
 const REM_PRESETS = [5, 15, 30, 60, 180, 1440, 2880];
-const NTYPES = [['rappels', 'Rappels de mes tâches', 'Ceux que tu choisis pour chaque tâche (15 min, 1 h, la veille…)'], ['debut', 'Début d’une tâche', 'À l’heure prévue'], ['fin', 'Fin imminente', '5 minutes avant la fin d’une tâche ou du minuteur'], ['depart', 'Heure de départ', 'Quand il faut partir pour une tâche avec trajet'], ['matin', 'Résumé du matin', 'Le programme du jour, au lever'], ['bilan', 'Bilan de la semaine', 'Le dimanche à 18 h, avec des confettis si tu as tout fait'], ['retard', 'Tâches en retard', 'Un rappel à 18 h s’il reste des tâches à reporter'], ['anniv', 'Anniversaires', 'Selon le délai choisi plus bas'], ['foyer', 'Créneaux pris par mes proches', 'Quand un proche prend un nouveau créneau']];
+const NTYPES = [['rappels', 'Rappels de mes tâches', 'Ceux que tu choisis pour chaque tâche (15 min, 1 h, la veille…)'], ['debut', 'Début d’une tâche', 'À l’heure prévue'], ['fin', 'Fin imminente', '5 minutes avant la fin d’une tâche ou du minuteur'], ['depart', 'Heure de départ', 'Quand il faut partir pour une tâche avec trajet'], ['matin', 'Résumé du matin', 'Le programme du jour, au lever'], ['bilan', 'Bilan de la semaine', 'Le dimanche à 18 h, avec des confettis si tu as tout fait'], ['retard', 'Tâches en retard', 'Un rappel à 18 h s’il reste des tâches à reporter'], ['urgent', 'Tâche urgente pas faite', 'Tempo la replace sur le prochain créneau libre et te prévient'], ['anniv', 'Anniversaires', 'Selon le délai choisi plus bas'], ['foyer', 'Créneaux pris par mes proches', 'Quand un proche prend un nouveau créneau']];
 const PLUS_N = ['depart', 'matin', 'bilan', 'foyer']; // notifications réservées à tempo+
 const notifOn = k => (!PLUS_N.includes(k) || isPlus()) && (S.notif.types || {})[k] !== false;
 const REM = [{ v: '0', label: 'Aucun rappel' }, { v: '15', label: '15 min avant' }, { v: '60', label: '1 h avant' }, { v: '15,60', label: '1 h et 15 min avant' }, { v: '1440', label: 'La veille' }];
@@ -793,8 +793,8 @@ function openTask(pre) {
   pre = pre || {};
   const t = pre.id ? findTask(pre.id) : null, master = t && (t.occ || t.parent) ? findTask(t.master || t.parent) : t && t.rec ? t : null;
   const defRem = String(S.notif.def ?? '15');
-  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, allDay: !!t.allDay, userD: true, energy: t.energy, importance: t.importance, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', with: (t.with || []).slice(), note: t.note || '', multi: !!(t.endDate && t.endDate > t.date), endDate: t.endDate || t.date, end: t.end != null ? t.end : Math.min(1425, t.start + t.dur), lieu: t.lieu, geo: t.geo || null, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
-    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, with: [], note: '', multi: false, endDate: null, end: 420, lieu: '', geo: null, trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '0/0' };
+  M = t ? { kind: 'task', id: t.id, title: t.title, cat: t.cat, d: t.dur, allDay: !!t.allDay, userD: true, energy: t.energy, importance: t.importance, urgent: t.urgent, movable: t.movable, recurring: !!(master && master.rec), rec: master && master.rec ? { ...master.rec } : { freq: 'weekly', every: 1, days: [parseKey(t.date).getDay()], until: null }, scope: t.occ || t.parent ? 'one' : 'all', reminders: (t.reminders || []).join(',') || '0', with: (t.with || []).slice(), note: t.note || '', multi: !!(t.endDate && t.endDate > t.date), endDate: t.endDate || t.date, end: t.end != null ? t.end : Math.min(1425, t.start + t.dur), lieu: t.lieu, geo: t.geo || null, trajet: t.trajet, mode: 'manual', mday: t.date, mat: t.start, pick: 0, seq: t.seq }
+    : { kind: 'task', id: null, title: pre.title || '', cat: S.cats[0] ? S.cats[0].id : null, d: pre.d || 30, allDay: false, userD: !!pre.d, energy: 'moyenne', importance: 2, urgent: undefined, movable: true, recurring: false, rec: { freq: 'weekly', every: 1, days: [parseKey(pre.day || TODAY()).getDay()], until: null }, reminders: defRem === '' ? '0' : defRem, with: [], note: '', multi: false, endDate: null, end: 420, lieu: '', geo: null, trajet: 0, mode: pre.at != null || pre.day ? 'manual' : 'sugg', mday: pre.day || TODAY(), mat: pre.at != null ? pre.at : null, pick: 0, seq: '0/0' };
   if (!t) { if (pre.lieu) { M.lieu = pre.lieu; M.geo = pre.geo || null; M.trajet = pre.trajet || 0; M.bookHint = pre.bookName || null; } applyMemo(); const p = M.title && proposed(M.title, M.d); if (p && !pre.d) M.d = p.v; if (M.mat == null) M.mat = firstFree(M.mday, M.d); }
   renderModal();
 }
@@ -844,8 +844,8 @@ function taskModal() {
     ${p ? `<div class="muted small" style="margin-top:-6px">Proposé ${dur(p.v)} d’après tes ${p.n} dernières fois. Tu restes libre de changer.</div>` : ''}
     ${M.memoHint ? `<div class="okline small" role="status">Rempli comme la dernière fois : ${esc(M.memoHint)} <button type="button" class="link" data-act="memoundo">Annuler</button></div>` : ''}
     ${M.bookHint ? `<div class="okline small" role="status">Adresse de « ${esc(M.bookHint)} » reprise de ton répertoire</div>` : ''}
-    <div class="row" style="gap:16px;align-items:center"><div class="f">Importance<div class="chips">${[[1, 'Basse'], [2, 'Normale'], [3, 'Haute']].map(([v, l]) => `<button type="button" data-act="mimp" data-v="${v}" aria-pressed="${M.importance === v}">${l}</button>`).join('')}</div></div>
-      <div class="f">Énergie demandée<div class="chips">${['haute', 'moyenne', 'basse'].map(v => `<button type="button" data-act="men" data-v="${v}" aria-pressed="${M.energy === v}">${cap(v)}</button>`).join('')}</div></div></div>
+    <div class="f">Priorité<div class="chips">${PRIOS.map(([q, l]) => `<button type="button" data-act="mprio" data-v="${q}" aria-pressed="${prioOf(M) === q}">${l}</button>`).join('')}</div>${prioOf(M) === 1 ? `<div class="muted small" style="margin-top:6px">${M.movable && !M.allDay && !M.recurring ? 'Si elle n’est pas faite à l’heure, Tempo la replace aussitôt sur le prochain créneau libre et te prévient.' : 'Elle passe en tête de ta matrice des priorités.'}</div>` : ''}</div>
+    <div class="row" style="gap:16px;align-items:center"><div class="f">Énergie demandée<div class="chips">${['haute', 'moyenne', 'basse'].map(v => `<button type="button" data-act="men" data-v="${v}" aria-pressed="${M.energy === v}">${cap(v)}</button>`).join('')}</div></div></div>
     <div class="set" style="padding:4px 0;border:0"><span class="grow">Déplaçable<div class="muted small">${M.movable ? 'Tempo peut la décaler si la journée déborde.' : 'Rendez-vous fixe : elle ne bouge jamais.'}</div></span><button type="button" class="switch" role="switch" aria-checked="${M.movable}" data-act="mmov" aria-label="Déplaçable"></button></div>
     <div class="set" style="padding:4px 0;border:0"><span class="grow">Récurrente</span><button type="button" class="switch" role="switch" aria-checked="${M.recurring}" data-act="mrec" aria-label="Récurrente"></button></div>
     ${M.recurring ? `<div class="card col" style="gap:10px;background:var(--field);padding:12px">
@@ -880,6 +880,7 @@ function saveTaskModal(title) {
   if (M.allDay) pick.s = WAKE();
   if (M.seqCustom) { const q = M.sq; M.seq = q.n ? `${q.w}/${q.p}/${q.n}/${q.lp}` : `${q.w}/${q.p}`; if (!SEQ_PRESETS.includes(M.seq)) S.mySeqs = [M.seq, ...(S.mySeqs || []).filter(x => x !== M.seq)].slice(0, 5); }
   const fields = { title: cap(title.slice(0, 120)), cat: M.cat, dur: M.d, energy: M.energy, importance: M.importance, movable: M.movable, allDay: !!M.allDay, reminders: rem, note: (M.note || '').trim().slice(0, 2000), lieu: M.lieu.slice(0, 120), geo: M.lieu ? M.geo || null : null, trajet: M.lieu ? clamp(+M.trajet || 0, 0, 240) : 0, seq: M.seq };
+  if (M.urgent !== undefined) fields.urgent = !!M.urgent;
   const multi = M.multi && !M.allDay && M.mode === 'manual' && M.endDate > pick.k;
   fields.with = (M.with || []).slice(0, 20);
   if (multi) Object.assign(fields, { endDate: M.endDate, end: M.end, dur: diffDays(pick.k, M.endDate) * 1440 + M.end - pick.s, movable: false });
@@ -1237,6 +1238,7 @@ function fireNotif(title, body, tag, lieu) {
   else try { const { actions, ...o } = opts; new Notification(I18T(title), { ...o, body: I18T(o.body) }); } catch (e) { }
 }
 function checkReminders() {
+  urgentSweep();
   const now = new Date(), nm = nowMin(), T = TODAY(), Tm = key(addDays(now, 1));
   let changed = false;
   const once = (id, fn) => { if (S.notified[id]) return; S.notified[id] = T; changed = true; fn(); };
@@ -1377,7 +1379,8 @@ function parseQuick(q) {
     const v = m[1] ? 1440 : +m[2] * (/^(h|heure|hour)/i.test(m[3]) ? 60 : /^(j|jour|day)/i.test(m[3]) ? 1440 : 1); o.rem.push(v); o.seen.push('rappel ' + (m[1] ? 'la veille' : m[2] + ' ' + m[3]));
   }));
   // importance, rendez-vous fixe, toute la journée
-  take(new RegExp(B + '(urgent|important|prioritaire|priority|!!?)' + W, 'i'), () => { o.imp = 3; o.seen.push('importance haute'); });
+  take(new RegExp(B + '(urgente?|urgently|asap|au plus vite)' + W, 'i'), () => { o.imp = 3; o.urg = true; o.seen.push('urgente et importante'); });
+  take(new RegExp(B + '(important|importante|prioritaire|priority|!!?)' + W, 'i'), () => { o.imp = 3; if (!o.urg) o.seen.push('importance haute'); });
   if (new RegExp(B + '(rdv|rendez-vous|appointment|meeting|réunion|reunion|médecin|medecin|dentiste|dentist|doctor)' + W, 'i').test(s)) { o.fixed = true; }
   take(new RegExp(B + '(toute la journée|toute la journee|all day|all-day)' + W, 'i'), () => { o.allDay = true; o.seen.push('toute la journée'); });
   // récurrence
@@ -1663,6 +1666,7 @@ document.addEventListener('click', e => {
     case 'addev': M = { kind: 'ev', type: el.dataset.type || 'anniv', date: TODAY(), end: TODAY() }; renderModal(); return;
     case 'md': M.d = clamp(M.d + +el.dataset.d, 5, 720); M.userD = true; renderModal(); return;
     case 'mimp': M.importance = +el.dataset.v; renderModal(); return;
+    case 'mprio': setPrio(M, +el.dataset.v); renderModal(); return;
     case 'men': M.energy = el.dataset.v; M.pick = 0; renderModal(); return;
     case 'adrpick': { clearTimeout(adrT); adrSeq++; const a = ADR[+el.dataset.i]; if (!a || !M) return; const g = isFinite(a.lat) && isFinite(a.lon) ? [a.lat, a.lon] : null; if (M.kind === 'book') { M.e.adr = a.label; M.e.geo = g; } else { M.lieu = a.label; M.geo = g; if (a.trajet) M.trajet = a.trajet; else if (!M.trajet) M.trajet = 15; M.bookHint = a.book || null; } ADR = []; renderModal(); return; }
     case 'mremt': { const v = +el.dataset.v, a = remArr(); M.reminders = (a.includes(v) ? a.filter(x => x !== v) : [...a, v]).join(',') || '0'; renderModal(); return; }
@@ -1899,7 +1903,7 @@ function quickGoalHabit(q) {
   return false;
 }
 function quickAdd(q) { if (quickGoalHabit(q)) return; const o = parseQuick(q); openTask({ title: o.title, d: o.d || undefined, day: o.day, at: o.at });
-    if (o.cat) M.cat = o.cat; if (o.imp) M.importance = o.imp; if (o.fixed) M.movable = false; if (o.allDay) M.allDay = true; { const b = bookFor(o.lieu || '') || bookFor(q, true); if (b) { M.lieu = b.adr; M.geo = b.geo || null; if (b.trajet) M.trajet = b.trajet; M.bookHint = b.name; M.memoHint = null; } else if (o.lieu) M.lieu = o.lieu; }
+    if (o.cat) M.cat = o.cat; if (o.imp) M.importance = o.imp; if (o.urg) M.urgent = true; if (o.fixed) M.movable = false; if (o.allDay) M.allDay = true; { const b = bookFor(o.lieu || '') || bookFor(q, true); if (b) { M.lieu = b.adr; M.geo = b.geo || null; if (b.trajet) M.trajet = b.trajet; M.bookHint = b.name; M.memoHint = null; } else if (o.lieu) M.lieu = o.lieu; }
     if (o.rem.length) M.reminders = [...new Set(o.rem)].join(',');
     if (o.rec) { M.recurring = true; M.rec = o.rec; M.mode = 'manual'; if (!o.day) M.mday = TODAY(); if (M.mat == null) M.mat = 540; }
     if (!o.day && !o.rec) M.mode = 'sugg';
@@ -2044,6 +2048,49 @@ function chime(k) {
   } catch (e) { }
 }
 function focusSkip() { const t = FOCUS && findTask(FOCUS.id); if (!t || !S.run || S.run.id !== t.id) return; const sq = seqOf(t); if (!sq) return; const a = seqAt(sq, t.dur, seqE()); if (!a.g) return; S.run.off = (S.run.off || 0) + Math.ceil(a.left * 60000) + 50; save(true); FOCUSPH = null; renderFocus(); chime(a.g.k === 'w' ? 'p' : 'w'); }
+
+// ---- priorités à la création (lot 7)
+const PRIOS = [[1, '🔥 Urgente et importante'], [2, 'Importante'], [3, 'Urgente'], [4, 'Normale']];
+// À la création, une tâche n'est urgente que si tu le dis (la matrice, elle, devine d'après la date tant que tu n'as rien choisi).
+const prioOf = o => { const i = o.importance === 3, u = o.urgent === true; return i && u ? 1 : i ? 2 : u ? 3 : 4; };
+function setPrio(o, q) {
+  if (q <= 2) o.importance = 3; else if (o.importance === 3) o.importance = 2;
+  if (q === 1 || q === 3) o.urgent = true; else if (o.urgent === true) o.urgent = false;
+}
+// Premier créneau libre, au plus tôt, sur les prochains jours (mêmes règles que les suggestions).
+function earliestSlot(d, ignore, days) {
+  const base = new Date(), nm = nowMin();
+  for (let o = 0; o < days; o++) {
+    const k = key(addDays(base, o)); if (onLeave(k)) continue;
+    const b = busy(k, ignore);
+    for (let s = Math.max(480, Math.ceil(WAKEk(k) / 15) * 15); s + d <= BEDk(k) - 30; s += 15) {
+      if (o === 0 && s < nm + 10) continue;
+      if (b.some(([x, y]) => s < y + 10 && s + d + 10 > x)) continue;
+      return { k, s };
+    }
+  }
+  return null;
+}
+// Une tâche urgente et importante pas faite ne reste pas en retard : Tempo la replace aussitôt, au plus tôt, et te prévient.
+function urgentSweep() {
+  const T = TODAY(), nm = nowMin(); let n = 0;
+  for (const t of S.tasks) {
+    if (t.importance !== 3 || t.urgent !== true || t.rec || t.status === 'faite' || !t.movable || t.allDay || t.ext || (t.endDate && t.endDate > t.date)) continue;
+    if (S.run && S.run.id === t.id) continue;
+    if (!(t.date < T || (t.date === T && t.start + t.dur + 15 <= nm))) continue;
+    const rest = restOf(t), s = earliestSlot(rest, t.id, 7);
+    if (!s) continue;
+    if (rest < t.dur) t.subs = t.subs.filter(x => !x.done);
+    t.date = s.k; t.start = s.s; t.dur = rest; t.status = 'prevue'; t.missed = (t.missed || 0) + 1;
+    if (!(t.reminders || []).length) t.reminders = [10];
+    S.dismissed = (S.dismissed || []).filter(x => x !== t.id);
+    n++;
+    const where = dayLabel(s.k).toLowerCase() + ' à ' + hm(s.s);
+    if (notifOn('urgent')) fireNotif('Urgent, pas encore fait : ' + t.title, `Replacée ${where} · rappel ${t.reminders[0] >= 1440 ? 'la veille' : t.reminders[0] + ' min avant'}`, 'urg' + t.id + s.k + s.s);
+    else toast(`« ${t.title} » replacée ${where}`);
+  }
+  if (n) { save(); if (!M) render(); }
+}
 
 // Matrice des priorités : deux questions, important ? urgent ? Quatre carrés, quatre attitudes.
 const QS = [
