@@ -425,3 +425,48 @@ button.meal,button.sleep{pointer-events:auto;cursor:pointer;text-align:left;bord
 .bwin h2{margin:4px 0 0;font-size:22px}
 @keyframes bwpop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.bwrate{animation:none}}
+/* lot 6 : minuteur plein écran */
+.fsb{padding:0 10px}
+body.focusing{overflow:hidden}
+.focusov{position:fixed;inset:0;z-index:35;display:flex;flex-direction:column;align-items:center;padding:calc(14px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));background:radial-gradient(900px 600px at 50% 30%,color-mix(in srgb,var(--acc) 14%,var(--bg)),var(--bg));transition:background .8s}
+.focusov[data-ph=p]{background:radial-gradient(900px 600px at 50% 30%,color-mix(in srgb,#60A5FA 16%,var(--bg)),var(--bg))}
+.focusov[data-ph=end]{background:radial-gradient(900px 600px at 50% 30%,color-mix(in srgb,#34D399 18%,var(--bg)),var(--bg))}
+.focusov .fhead{display:flex;align-items:center;gap:8px;width:100%;max-width:900px}
+.focusov .fmid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;max-width:640px;min-height:0;overflow:auto;padding:8px 0}
+.fphase{font-weight:600;color:var(--ink2);letter-spacing:.02em;text-transform:uppercase;font-size:13px}
+.fring{position:relative;width:min(72vw,52vh,380px);aspect-ratio:1}
+.fring svg{width:100%;height:100%;transform:rotate(-90deg);display:block}
+.fring .trk{fill:none;stroke:var(--line);stroke-width:12}
+.fring .arc{fill:none;stroke:var(--acc);stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset 1s linear,stroke .6s}
+.focusov[data-ph=p] .fring .arc{stroke:#60A5FA}.focusov[data-ph=end] .fring .arc{stroke:#34D399}
+.ftime{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(48px,min(17vw,12vh),104px);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.focusov[data-paused="1"] .ftime{opacity:.55;animation:fblink 1.6s ease-in-out infinite}
+@keyframes fblink{50%{opacity:.25}}
+.ftitle{font-size:clamp(19px,3vw,26px);text-align:center;max-width:100%;overflow-wrap:anywhere}
+.fnext{text-align:center;min-height:1.4em}
+.fseq{width:min(100%,460px)}.fseq span{height:8px}
+.fsubs{display:flex;flex-direction:column;gap:6px;background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:10px 14px;width:min(100%,460px)}
+.fsubs .ok{text-decoration:line-through;color:var(--mute)}
+.fbtns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding-top:10px}
+.fbtns .btn{min-height:48px;padding:0 20px;font-size:15px}
+.fbtns .fbig{min-height:56px;padding:0 34px;font-size:17px}
+.fkeys{margin-top:8px}
+@media (pointer:coarse){.fkeys{display:none}}
+@media (prefers-reduced-motion:reduce){.fring .arc{transition:none}.focusov[data-paused="1"] .ftime{animation:none}}
+/* lot 6 : matrice des priorités */
+.mx{display:grid;grid-template-columns:34px 1fr 1fr;gap:12px;align-items:stretch}
+.mxh{text-align:center;font-weight:600;color:var(--ink2);font-size:13px}
+.mxv{display:flex;align-items:center;justify-content:center}
+.mxv span{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:600;color:var(--ink2);font-size:13px;white-space:nowrap}
+.mxq{display:flex;flex-direction:column;gap:6px;border-top:3px solid var(--qc);min-height:180px;transition:box-shadow .15s,background .15s}
+.mxq.over{box-shadow:0 0 0 2px var(--qc) inset;background:color-mix(in srgb,var(--qc) 8%,var(--surf))}
+.mxn{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-weight:700;background:color-mix(in srgb,var(--qc) 22%,var(--surf));color:var(--ink);flex:none}
+.mxcount{font-weight:700;color:var(--mute)}
+.mxc{display:flex;gap:10px;align-items:flex-start;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:grab}
+.mxc.dragging{opacity:.45}
+.mxt{font-weight:600;text-align:left;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;display:block}
+.mxa{display:flex;gap:6px;align-items:center;flex:none}
+.mxsel .field{min-height:32px;padding:0 8px;width:auto;font-size:12px}
+.mxsel .field>span{display:none}.mxsel .field::before{content:"⇄";font-weight:700}
+.mxempty{padding:10px;border:1px dashed var(--line2);border-radius:10px;text-align:center}
+@media (max-width:760px){.mx{grid-template-columns:1fr}.mxh,.mxv{display:none}.mxq{min-height:0}}
