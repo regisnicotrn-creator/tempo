@@ -107,8 +107,8 @@ def page(lang, p, link, here):
 {chr(10).join(head)}
 <meta name="theme-color" content="#0D1015">
 {manifest}
-<link rel="icon" href="{A('icons/icon.svg')}?v=2" type="image/svg+xml">
-<link rel="apple-touch-icon" href="{A('icons/icon-180.png')}?v=2">
+<link rel="icon" href="{A('icons/icon-v3.svg')}?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{A('icons/icon-180-v3.png')}?v=2">
 <link rel="preload" href="{A('fonts/inter-latin.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{A('fonts/spacegrotesk-latin.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{A('site.css')}">

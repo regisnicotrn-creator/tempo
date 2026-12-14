@@ -1233,7 +1233,7 @@ function fireNotif(title, body, tag, lieu) {
   toast(title + (body ? ' · ' + body : ''));
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   if (PUSH.on && S.user && !DEMO && SRV_TAG.test(tag || '')) return; // déjà envoyée par le serveur (push), pas de doublon
-  const opts = { body, tag, icon: '/assets/icons/icon-192.png', badge: '/assets/icons/icon-192.png', data: lieu ? { waze: wazeUrl(lieu) } : {}, actions: lieu ? [{ action: 'waze', title: 'Y aller avec Waze' }] : [] };
+  const opts = { body, tag, icon: '/assets/icons/icon-192-v3.png', badge: '/assets/icons/icon-192-v3.png', data: lieu ? { waze: wazeUrl(lieu) } : {}, actions: lieu ? [{ action: 'waze', title: 'Y aller avec Waze' }] : [] };
   if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(I18T(title), { ...opts, body: I18T(opts.body) })).catch(() => { });
   else try { const { actions, ...o } = opts; new Notification(I18T(title), { ...o, body: I18T(o.body) }); } catch (e) { }
 }
