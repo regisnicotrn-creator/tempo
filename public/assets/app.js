@@ -660,6 +660,7 @@ const remLabel = m => m % 1440 === 0 ? (m === 1440 ? 'la veille' : m / 1440 + ' 
 const REM_PRESETS = [5, 15, 30, 60, 180, 1440, 2880];
 const NTYPES = [['rappels', 'Rappels de mes tâches', 'Ceux que tu choisis pour chaque tâche (15 min, 1 h, la veille…)'], ['debut', 'Début d’une tâche', 'À l’heure prévue'], ['fin', 'Fin imminente', '5 minutes avant la fin d’une tâche ou du minuteur'], ['depart', 'Heure de départ', 'Quand il faut partir pour une tâche avec trajet'], ['matin', 'Résumé du matin', 'Le programme du jour, au lever'], ['bilan', 'Bilan de la semaine', 'Le dimanche à 18 h, avec des confettis si tu as tout fait'], ['retard', 'Tâches en retard', 'Un rappel à 18 h s’il reste des tâches à reporter'], ['urgent', 'Tâche urgente pas faite', 'Tempo la replace sur le prochain créneau libre et te prévient'], ['anniv', 'Anniversaires', 'Selon le délai choisi plus bas'], ['foyer', 'Créneaux pris par mes proches', 'Quand un proche prend un nouveau créneau']];
 const PLUS_N = ['depart', 'matin', 'bilan', 'foyer']; // notifications réservées à tempo+
+const MATIN = () => S.notif.matinAt != null ? S.notif.matinAt : WAKE() + 15; // heure du résumé du jour
 const notifOn = k => (!PLUS_N.includes(k) || isPlus()) && (S.notif.types || {})[k] !== false;
 const REM = [{ v: '0', label: 'Aucun rappel' }, { v: '15', label: '15 min avant' }, { v: '60', label: '1 h avant' }, { v: '15,60', label: '1 h et 15 min avant' }, { v: '1440', label: 'La veille' }];
 function timeOptions(from, to, step) { const o = []; for (let m = from; m <= to; m += step) o.push({ v: m, label: hm(m) }); return o; }
@@ -698,6 +699,7 @@ function vReglages() {
     <div class="lbl" style="margin-top:14px">Notifications que je veux recevoir</div>
     ${NTYPES.map(([k, t, d]) => PLUS_N.includes(k) && !isPlus() ? `<div class="set"><span class="grow">${t} ${PLUSB}<div class="muted small">${d}</div></span><a class="btn sm" href="#offres">Débloquer</a></div>` : `<div class="set"><span class="grow">${t}${PLUS_N.includes(k) ? ' ' + PLUSB : ''}<div class="muted small">${d}</div></span><button type="button" class="switch" role="switch" aria-checked="${notifOn(k)}" data-act="ntype" data-k="${k}" aria-label="${t}"></button></div>`).join('')}
     <div class="set"><span class="grow">Rappel par défaut des nouvelles tâches</span><div style="width:210px">${sel('defrem', String(S.notif.def ?? 15).replace(/^$/, '0'), REM, v => { S.notif.def = v; save(); render(); })}</div></div>
+    ${isPlus() && notifOn('matin') ? `<div class="set"><span class="grow">Heure du résumé du jour<div class="muted small">Ta journée en une notification, avec son image : nombre de tâches, premier rendez-vous, créneau libre.</div></span><div style="width:210px">${sel('matinat', S.notif.matinAt == null ? -1 : S.notif.matinAt, [{ v: -1, label: 'Au réveil (' + hm(WAKE() + 15) + ')' }, ...[...Array(10)].map((_, i) => ({ v: 330 + i * 30, label: hm(330 + i * 30) }))], v => { S.notif.matinAt = +v < 0 ? null : +v; save(); render(); toast(+v < 0 ? 'Résumé du jour au réveil' : 'Résumé du jour à ' + hm(+v)); })}</div></div>` : ''}
     <div class="set"><span class="grow">Rappel des anniversaires</span><div style="width:210px">${sel('bday', S.notif.birthdays, [{ v: 0, label: 'Le jour même' }, { v: 1, label: 'La veille' }, { v: 3, label: '3 jours avant' }, { v: 7, label: 'Une semaine avant' }], v => { S.notif.birthdays = +v; save(); render(); })}</div></div>
     ${pushRow(np)}</section>
   <section class="card"><h2>À propos</h2><p class="ink2" style="margin:8px 0">Tempo fonctionne d’abord sur ton appareil : rien ne part sur Internet sans compte. Aucun traceur publicitaire, aucune police ou ressource chargée depuis un autre site.</p><p class="muted small" style="margin:0">Polices Inter et Space Grotesk sous licence SIL Open Font License 1.1.</p></section></div>`;
@@ -1256,7 +1258,7 @@ function checkReminders() {
   if (notifOn('fin') && S.run && !S.run.paused) { const rt = findTask(S.run.id), sq = rt && seqOf(rt); if (sq) { const a = seqAt(sq, rt.dur, seqE()); if (a.g && a.j > 0) once('seq|' + rt.id + '|' + S.run.since + '|' + a.j, () => fireNotif(a.g.k === 'w' ? 'Au travail : bloc ' + (a.g.i + 1) : a.g.k === 'L' ? 'Longue pause : ' + a.g.d + ' min' : 'Pause : ' + a.g.d + ' min', rt.title, 'seq')); } }
   if (notifOn('fin') && S.run && !S.run.paused) { const rt = findTask(S.run.id); if (rt) { const left = rt.dur * 60 - elapsed() / 1000; if (left <= 300 && left > 120) once('runfin|' + rt.id + '|' + T, () => fireNotif('Encore 5 minutes', rt.title, 'runfin')); } }
   if (isPlus() && notifOn('bilan') && parseKey(T).getDay() === 0 && nm >= 1080 && nm < 1320) { const b = bilanWeek(); if (b) once('bilan|' + T, () => fireNotif('Ton bilan de la semaine', `${b.done}/${b.planned} tâches faites · ${dur(b.mins)} de travail${b.late ? ' · ' + b.late + ' en retard' : ''}`, 'bilan')); }
-  if (notifOn('matin') && nm >= WAKE() + 15 && nm < WAKE() + 120) once('matin|' + T, () => { const n = todayT.length; fireNotif('Ta journée', n ? `${n} tâche(s) · première à ${hm(todayT[0].start)}${allDayOn(T).length ? ' · ' + allDayOn(T).map(x => x.title).join(', ') : ''}` : 'Rien de prévu : journée libre', 'matin'); });
+  if (notifOn('matin') && nm >= MATIN() && nm < MATIN() + 105) once('matin|' + T, () => { const n = todayT.length; fireNotif('Ta journée', n ? `${n} tâche(s) · première à ${hm(todayT[0].start)}${allDayOn(T).length ? ' · ' + allDayOn(T).map(x => x.title).join(', ') : ''}` : 'Rien de prévu : journée libre', 'matin'); });
   if (notifOn('retard') && nm >= 1080 && nm < 1260) { const p = pending(); if (p.length) once('retard|' + T, () => fireNotif(p.length + ' tâche(s) en retard', 'Ouvre Tempo pour les reporter en un clic', 'retard')); }
   if (notifOn('anniv') && nm >= 540 && !S.notified['bday|' + T]) { S.notified['bday|' + T] = T; changed = true; const k = key(addDays(now, S.notif.birthdays || 0)); S.events.filter(e => e.type === 'anniv' && e.date.slice(5) === k.slice(5)).forEach(e => fireNotif(e.title, S.notif.birthdays ? `dans ${S.notif.birthdays} jour(s)` : 'aujourd’hui', 'bday' + e.id)); }
   if (changed) { const lim = key(addDays(now, -3)); for (const x in S.notified) if (S.notified[x] < lim) delete S.notified[x]; save(true); }
@@ -1470,7 +1472,13 @@ function loadSample() {
 // ---------------------------------------------------------------- liens reçus (invitation, planning partagé)
 async function handleLinkHash() {
   const h = location.hash.slice(1);
-  let m = h.match(/^invitation=([A-Za-z0-9_-]{16,80})$/);
+  let m = h.match(/^tache=([A-Za-z0-9_-]{1,40}(?:@\d{4}-\d{2}-\d{2})?)$/);
+  if (m) { // ouverte depuis une notification : la fiche de la tâche, sur son jour
+    const t = findTask(m[1]);
+    if (t) { S.sel = m[1]; S.day = t.date || m[1].split('@')[1] || TODAY(); save(true); } else toast('Cette tâche n’existe plus');
+    history.replaceState(null, '', '#journee'); render(); return true;
+  }
+  m = h.match(/^invitation=([A-Za-z0-9_-]{16,80})$/);
   if (m) {
     try { const inv = await api('/invites/' + m[1]); const x = inv.invite;
       confirmBox(`${x.from} t’envoie une tâche`, `« ${x.title} » ${dayLabel(x.date).toLowerCase()} à ${hm(x.start)} (${dur(x.dur)})${x.msg ? '. Message : « ' + x.msg + ' »' : ''}`, [
@@ -2367,7 +2375,7 @@ async function pushDisable() {
   PUSH.on = false; localStorage.removeItem(PUSHK); render(); toast('Notifications désactivées sur cet appareil');
 }
 async function pushResync() { if (PUSH.on && S.user && API.push && !DEMO && pushSupported() && Notification.permission === 'granted') try { await pushSubscribe(); } catch (e) { } }
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const d = e.data || {}; if (d.type === 'nav' && VIEWS[d.hash]) location.hash = d.hash; else if (d.type === 'push-resub') pushResync(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const d = e.data || {}; if (d.type === 'nav' && (VIEWS[d.hash] || /^tache=/.test(d.hash || ''))) location.hash = d.hash; else if (d.type === 'push-resub') pushResync(); else if (d.type === 'pull' && API.ok && S.user && !DEMO) pullState(); });
 function pushRow(np) {
   const hint = isIOS() && !standalone() ? '<div class="muted small">Sur iPhone et iPad : installe d’abord Tempo sur l’écran d’accueil (bouton Partager › Sur l’écran d’accueil).</div>' : '';
   if (S.user && API.push && !DEMO) {

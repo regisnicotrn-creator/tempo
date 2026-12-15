@@ -11,6 +11,8 @@ export const EN_DATES = {
 };
 
 const exact = {
+  // lot 8 : notifications personnalisées
+  "Heure du résumé du jour": "Daily summary time", "Ta journée en une notification, avec son image : nombre de tâches, premier rendez-vous, créneau libre.": "Your day in one notification, with a picture: number of tasks, first appointment, free slot.", "Cette tâche n’existe plus": "This task no longer exists", "Résumé du jour au réveil": "Daily summary when you wake up",
   // lot 7 : priorité à la création, tâches urgentes replacées
   "Priorité": "Priority", "Urgente et importante": "Urgent and important", "🔥 Urgente et importante": "🔥 Urgent and important", "Importante": "Important", "Urgente": "Urgent", "urgente et importante": "urgent and important", "urgente": "urgent", "replacée": "rescheduled",
   "Si elle n’est pas faite à l’heure, Tempo la replace aussitôt sur le prochain créneau libre et te prévient.": "If it isn’t done on time, Tempo moves it straight to the next free slot and lets you know.",
@@ -237,6 +239,8 @@ const parts = {
 const DAYEN = d => d.replace(/^aujourd’hui$/, 'today').replace(/^demain$/, 'tomorrow');
 const MOVED = r => r.replace(/^Replacée (.+?) à (\d{1,2}:\d{2}) · rappel (?:(\d+) min avant|la veille)$/, (m, d, h, n) => 'Moved to ' + DAYEN(d) + ' at ' + h + ' · reminder ' + (n ? n + ' min before' : 'the day before'));
 const rules = [
+  [/^Au réveil \((\d{2}:\d{2})\)$/, 'When I wake up ($1)'],
+  [/^Résumé du jour à (\d{2}:\d{2})$/, 'Daily summary at $1'],
   [/^Urgent, pas encore fait : (.+?)(?: · (Replacée .+))?$/, (m, t, r) => 'Urgent, not done yet: ' + t + (r ? ' · ' + MOVED(r) : '')],
   [/^Replacée .+$/, m => MOVED(m)],
   [/^« (.+) » replacée (.+?) à (\d{1,2}:\d{2})$/, (m, t, d, h) => '“' + t + '” moved to ' + d.replace(/^aujourd’hui$/, 'today').replace(/^demain$/, 'tomorrow') + ' at ' + h],
