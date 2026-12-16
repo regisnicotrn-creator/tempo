@@ -6,6 +6,9 @@
 //   GOOGLE_CLIENT_ID      identifiant OAuth Google (facultatif)
 //   GOOGLE_CLIENT_SECRET  secret OAuth Google (secret, facultatif)
 //   PLUS_FOR_ALL          "1" pour ouvrir les fonctions tempo+ à tous (bêta, avant Stripe)
+//   PERSO                 "1" pour la version personnelle : pas d'e-mail, pas d'offre, connexion par code personnel
+//   PERSO_EMAILS          adresses autorisées en version personnelle, séparées par des virgules
+//   PERSO_CODE            code personnel à 6 chiffres (secret)
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET   paiement (voir functions/_lib/billing.js)
 //   MS_CLIENT_ID, MS_CLIENT_SECRET, SYNC_KEY   synchro Outlook et Google (voir functions/_lib/calsync.js)
 //   TOMTOM_KEY            trafic en temps réel (voir functions/_lib/digest.js)
@@ -24,6 +27,7 @@ export const sha256 = async s => b64url(await crypto.subtle.digest('SHA-256', en
 export const now = () => Date.now();
 const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[^\s@<>()",;:]{1,190}\.[a-z]{2,24}$/i;
 const SESSION_DAYS = 30;
+const sessDays = env => env && env.PERSO === '1' ? 365 : SESSION_DAYS; // version personnelle : connecté pour un an
 const COOKIE = '__Host-tempo';
 export const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -34,7 +38,9 @@ export const setCookie = (name, value, maxAge) => `${name}=${value}; Path=/; Htt
 
 const FREE_DEVICES = 2;
 // tempo+ : abonnement à soi, ou place offerte par un proche abonné Duo ou Famille (table seats).
-export const isPlus = (env, u) => !!u && (env.PLUS_FOR_ALL === '1' || !!u.seat || (u.plan === 'plus' && (!u.plan_until || u.plan_until > now())));
+export const isPerso = env => env.PERSO === '1';
+const persoEmails = env => String(env.PERSO_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+export const isPlus = (env, u) => !!u && (env.PLUS_FOR_ALL === '1' || isPerso(env) || !!u.seat || (u.plan === 'plus' && (!u.plan_until || u.plan_until > now())));
 export const SEAT_SQL = "(SELECT o.id FROM seats st JOIN users o ON o.id = st.owner_id WHERE st.user_id = u.id AND o.plan = 'plus' AND (o.plan_until IS NULL OR o.plan_until > ?1) LIMIT 1)";
 export async function currentUser(env, req) {
   const tok = getCookie(req, COOKIE); if (!tok) return null;
@@ -43,11 +49,11 @@ export async function currentUser(env, req) {
 }
 async function createSession(env, userId) {
   const tok = randomToken();
-  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').bind(await sha256(tok), userId, now() + SESSION_DAYS * 864e5, now()).run();
+  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').bind(await sha256(tok), userId, now() + sessDays(env) * 864e5, now()).run();
   // Offre gratuite : synchro sur 2 appareils. Au-delà, l'appareil connecté depuis le plus longtemps est déconnecté.
   const u = await env.DB.prepare(`SELECT plan, plan_until, ${SEAT_SQL} AS seat FROM users u WHERE id = ?2`).bind(now(), userId).first();
   if (!isPlus(env, u)) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?)').bind(userId, userId, FREE_DEVICES).run();
-  return setCookie(COOKIE, tok, SESSION_DAYS * 86400);
+  return setCookie(COOKIE, tok, sessDays(env) * 86400);
 }
 async function userByEmail(env, email, name, googleSub) {
   email = email.toLowerCase();
@@ -172,11 +178,28 @@ export async function onRequest(ctx) {
         if (u.seat && !(s && ['active', 'trialing', 'past_due'].includes(s.status) && (!s.until || s.until > now()))) { const o = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(u.seat).first(); sub = { kind: 'invite', by: o ? o.name : '', source: 'seat', status: 'active' }; }
         prefs = await env.DB.prepare('SELECT daily_at, weekly FROM mail_prefs WHERE user_id = ?').bind(u.id).first();
       }
-      return json({ user: u ? { email: u.email, name: u.name, plus: isPlus(env, u), sub, prefs } : null, google: !!env.GOOGLE_CLIENT_ID, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), pay: !!env.STRIPE_SECRET_KEY, traffic: !!env.TOMTOM_KEY, push: !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) });
+      return json({ perso: isPerso(env), user: u ? { email: u.email, name: u.name, plus: isPlus(env, u), sub, prefs } : null, google: !!env.GOOGLE_CLIENT_ID, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), pay: !!env.STRIPE_SECRET_KEY, traffic: !!env.TOMTOM_KEY, push: !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) });
     }
     { const r = await syncPublicRoutes(env, req, path, method, url, appUrl, currentUser); if (r) return r; }
 
     // Connexion / création de compte par e-mail : code à 6 chiffres valable 10 minutes, 5 essais au maximum.
+    // Version personnelle : pas d'envoi d'e-mail. On se connecte avec une adresse autorisée et le code personnel (secret PERSO_CODE).
+    // Les essais ratés sont comptés dans magic_tokens (10 par adresse IP et 30 au total par heure au maximum).
+    if (isPerso(env) && path === '/auth/magic' && method === 'POST') return json({ ok: true, perso: true });
+    if (isPerso(env) && path === '/auth/code' && method === 'POST') {
+      const body = await readJson(req); const e = String(body.email || '').trim().toLowerCase(), code = String(body.code || '').replace(/\D/g, '');
+      const fails = await env.DB.prepare("SELECT SUM(ip = ?) AS mine, COUNT(*) AS n FROM magic_tokens WHERE email = '#perso-fail' AND created_at > ?").bind(ip, now() - 3600e3).first();
+      if (fails && ((fails.mine || 0) >= 10 || fails.n >= 30)) return err(429, 'Trop d’essais, réessaie dans une heure');
+      const want = String(env.PERSO_CODE || '').replace(/\D/g, '');
+      const ok = want.length >= 6 && EMAIL_RE.test(e) && persoEmails(env).includes(e) && (await sha256('c:' + code)) === (await sha256('c:' + want));
+      if (!ok) {
+        await env.DB.prepare('INSERT INTO magic_tokens (token_hash, email, ip, expires_at, created_at, attempts, salt) VALUES (?, ?, ?, ?, ?, 0, ?)').bind(randomToken(16), '#perso-fail', ip, now(), now(), '').run();
+        return err(400, want.length < 6 ? 'Code personnel pas encore réglé dans Cloudflare' : 'Adresse ou code incorrect');
+      }
+      const name = String(body.name || '').trim().slice(0, 40);
+      const u = await userByEmail(env, e, name || undefined);
+      return json({ ok: true, user: { email: u.email, name: u.name } }, 200, { 'Set-Cookie': await createSession(env, u.id) });
+    }
     if (path === '/auth/magic' && method === 'POST') {
       const { email } = await readJson(req); const e = String(email || '').trim().toLowerCase();
       if (!EMAIL_RE.test(e)) return err(400, 'Adresse e-mail invalide');

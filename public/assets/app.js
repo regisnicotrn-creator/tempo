@@ -976,14 +976,14 @@ function renderAuth() {
   let body = '';
   if (AUTH.step === 'start') body = `${API.ok ? `${API.google ? `<a class="gbtn" href="/api/auth/google" style="text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h6a5.1 5.1 0 0 1-2.2 3.4v2.8h3.6c2.1-2 3.2-4.8 3.2-8.2z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10l3.7-2.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4z"/></svg>Continuer avec Google</a>
     <div class="muted small" style="text-align:center">ou</div>` : ''}
-    <form data-form="authmail" class="col" style="gap:10px"><label class="f">E-mail<input class="inp" name="email" type="email" required maxlength="200" placeholder="prenom@exemple.fr" autocomplete="email"></label><button class="btn pri">Recevoir un code</button></form>
-    <button class="muted small" data-act="skipauth" style="padding:8px">Essayer sans compte</button>` : `<button class="btn pri" data-act="skipauth" style="min-height:48px">Commencer</button><p class="muted small" style="margin:0">Tes données restent sur cet appareil. Tu pourras créer un compte plus tard pour les synchroniser.</p>`}`;
+    <form data-form="authmail" class="col" style="gap:10px"><label class="f">E-mail<input class="inp" name="email" type="email" required maxlength="200" placeholder="prenom@exemple.fr" autocomplete="email"></label>${API.perso ? PCODE() + '<button class="btn pri">Se connecter</button>' : '<button class="btn pri">Recevoir un code</button>'}</form>
+    ${API.perso ? '<p class="muted small" style="margin:0;text-align:center">Tempo perso : ton adresse et ton code personnel.</p>' : '<button class="muted small" data-act="skipauth" style="padding:8px">Essayer sans compte</button>'}` : `<button class="btn pri" data-act="skipauth" style="min-height:48px">Commencer</button><p class="muted small" style="margin:0">Tes données restent sur cet appareil. Tu pourras créer un compte plus tard pour les synchroniser.</p>`}`;
   else if (AUTH.step === 'mail') body = `<div class="card">Nous avons envoyé un <b>code à 6 chiffres</b> à <b>${esc(AUTH.email)}</b>. Il est valable 10 minutes.</div>
     <form data-form="authcode" class="col" style="gap:10px"><label class="f">Code reçu par e-mail<input class="inp codein" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••" aria-describedby="codehelp"></label><span id="codehelp" class="muted small">Pense à regarder dans les indésirables.</span><button class="btn pri">Valider</button></form>
     <div class="row" style="gap:12px;justify-content:center"><button class="muted small" data-act="authresend">Renvoyer un code</button><button class="muted small" data-act="authback">Changer d’adresse</button></div>`;
   else body = `<form data-form="onboard" class="col" style="gap:12px"><label class="f">Prénom<input class="inp" name="name" maxlength="40" required value="${esc(S.user ? S.user.name : '')}" autocomplete="given-name"></label>
     <div class="f">Ville, pour les vacances scolaires${sel('ozone', AUTH.zone || 'A', ZONES, v => { AUTH.zone = v; renderAuth(); })}</div>
-    <label class="chk small"><input type="checkbox" class="check" name="sample" ${S.tasks.length ? '' : 'checked'}> Découvrir d’abord avec un exemple (tu reviens à ton planning vide en un clic)</label>
+    <label class="chk small"><input type="checkbox" class="check" name="sample" ${S.tasks.length || API.perso ? '' : 'checked'}> Découvrir d’abord avec un exemple (tu reviens à ton planning vide en un clic)</label>
     <button class="btn pri">Commencer</button></form>`;
   A.innerHTML = `<div class="auth"><div class="authc"><div class="logo" style="font-size:30px">${MARK()}tempo<b>.</b></div><h1 style="font-size:24px">${AUTH.step === 'onboard' ? 'Faisons connaissance' : 'Ton temps, enfin bien rangé'}</h1><p class="ink2" style="margin:0">${AUTH.step === 'onboard' ? 'Deux réponses pour régler tes vacances et ton planning.' : 'Tempo apprend combien de temps prennent vraiment tes tâches et les place au meilleur moment de ta journée.'}</p>${body}</div></div>`;
 }
@@ -1018,7 +1018,7 @@ async function api(path, opts = {}) {
   return data;
 }
 async function detectApi() {
-  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.google = !!me.google; API.mail = !!me.mail; API.pay = !!me.pay; API.traffic = !!me.traffic; API.push = !!me.push; API.ok = me.mail !== false || API.google || !!me.user; if (me.user) { if (DEMO) return; S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email, plus: !!me.user.plus, sub: me.user.sub || null }; await pullState(); if (me.user.prefs) S.mailp = { at: me.user.prefs.daily_at, weekly: !!me.user.prefs.weekly }; fetchInbox(); loadPeople(); loadSync().then(() => { syncRun(false); if (view() === 'reglages') render(); }); pushResync(); wantGo(); } else S.user = null; }
+  try { const me = await api('/me'); if (me.db === false) { API.ok = false; return; } API.perso = !!me.perso; document.body.classList.toggle('perso', API.perso); API.google = !!me.google && !API.perso; API.mail = !!me.mail; API.pay = !!me.pay; API.traffic = !!me.traffic; API.push = !!me.push; API.ok = API.perso || me.mail !== false || API.google || !!me.user; if (me.user) { if (DEMO) return; S.user = { name: me.user.name || me.user.email.split('@')[0], email: me.user.email, plus: !!me.user.plus, sub: me.user.sub || null }; await pullState(); if (me.user.prefs) S.mailp = { at: me.user.prefs.daily_at, weekly: !!me.user.prefs.weekly }; fetchInbox(); loadPeople(); loadSync().then(() => { syncRun(false); if (view() === 'reglages') render(); }); pushResync(); wantGo(); } else S.user = null; }
   catch (e) { API.ok = e.status > 0 && e.status !== 503; }
 }
 const syncable = () => { const o = { ...S }; delete o.run; delete o.sel; delete o.user; return o; };
@@ -1082,7 +1082,8 @@ function bookModal() {
 }
 
 // ---------------------------------------------------------------- tempo+ : foyer partagé et lien d'abonnement
-const isPlus = () => !!(S.user && S.user.plus && !DEMO);
+const isPlus = () => !!API.perso || !!(S.user && S.user.plus && !DEMO);
+const PCODE = () => '<label class="f">Code personnel<input class="inp codein" name="code" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••"></label>';
 const PLUSB = '<span class="plusb" title="Fait partie de tempo+">tempo+</span>';
 let PEO = null, PLACE = null;
 const PCOL = ['#F472B6', '#60A5FA', '#FBBF24', '#34D399', '#A78BFA', '#FB923C', '#22D3EE', '#F87171'];
@@ -1514,7 +1515,7 @@ const ICONS = { dashboard: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-
 let markN = 0;
 const MARK = () => { const n = ++markN; return '<svg class="lm" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lmA' + n + '" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:color-mix(in srgb,var(--acc) 62%,#fff)"/><stop offset="1" style="stop-color:var(--acc)"/></linearGradient><linearGradient id="lmB' + n + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--acc) 62%,#000)"/></linearGradient></defs><rect x="40" y="26" width="20" height="58" rx="10" fill="url(#lmB' + n + ')"/><rect x="14" y="16" width="72" height="22" rx="11" fill="url(#lmA' + n + ')"/><path d="M40 38h20l-20 12z" style="fill:color-mix(in srgb,var(--acc) 35%,#000)" opacity=".8"/></svg>'; };
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`;
-function view() { const h = location.hash.slice(1); return VIEWS[h] ? h : 'dashboard'; }
+function view() { const h = location.hash.slice(1); return VIEWS[h] && !(API.perso && h === 'offres') ? h : 'dashboard'; }
 let lastView = null, FRISE_AUTO = null;
 function render() {
   const v = view();
@@ -1918,7 +1919,9 @@ function quickAdd(q) { if (quickGoalHabit(q)) return; const o = parseQuick(q); o
     M.nlp = [o.day ? dayLabel(o.day) : '', o.at != null ? hm(o.at) : '', o.d ? dur(o.d) : '', o.rec ? recLabel(o.rec).replace(' · sans fin', '') : '', ...o.seen].filter(Boolean);
     renderModal(); }
 document.addEventListener('submit', async e => {
-  e.preventDefault(); const f = e.target, kind = f.dataset.form;
+  e.preventDefault(); const f = e.target; let kind = f.dataset.form;
+  // Version personnelle : adresse et code personnel dans le même formulaire, sans e-mail envoyé.
+  if (API.perso && (kind === 'authmail' || kind === 'accmail')) { const email = f.email.value.trim(); if (kind === 'accmail') { const nm = cap(String(f.name.value || '').trim().slice(0, 40)); if (nm) S.userName = nm; ACC = { step: 'code', email }; kind = 'acccode'; } else { AUTH = { step: 'mail', email }; kind = 'authcode'; } }
   if (kind === 'vtext') { const q = f.q.value.trim(); if (!q) return; closeModal(); quickAdd(q); return; }
   if (kind === 'quick') { const q = f.q.value.trim(); if (!q) { openTask(); M.mode = 'sugg'; renderModal(); return; } quickAdd(q); f.q.value = ''; return; }
   if (kind === 'addsub') { const t = mut(f.dataset.id), tt = f.t.value.trim().slice(0, 120); if (!tt) return; t.subs.push({ id: uid(), t: tt, d: +f.d.value ? clamp(+f.d.value, 5, 600) : 0, done: false, real: 0 }); save(); render(); return; }
@@ -2492,15 +2495,15 @@ function vCompte() {
         <form data-form="acccode" class="col" style="gap:10px"><label class="f">Code reçu par e-mail<input class="inp codein" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••"></label><span class="muted small">Pense à regarder dans les indésirables.</span><button class="btn pri">Valider et continuer</button></form>
         <div class="row" style="gap:12px;justify-content:center"><button class="muted small" data-act="accresend">Renvoyer un code</button><button class="muted small" data-act="accback">Changer d’adresse</button></div>`
       : `${API.google ? GBTN + '<div class="muted small" style="text-align:center">ou avec ton e-mail</div>' : ''}
-        <form data-form="accmail" class="col" style="gap:10px"><label class="f">Prénom<input class="inp" name="name" maxlength="40" value="${esc(S.userName || '')}" autocomplete="given-name"></label><label class="f">E-mail<input class="inp" name="email" type="email" required maxlength="200" placeholder="prenom@exemple.fr" autocomplete="email" value="${esc(ACC.email || '')}"></label><button class="btn pri">Recevoir mon code</button></form>
-        <p class="muted small" style="margin:0">Pas de mot de passe : un code à 6 chiffres arrive par e-mail. Le même formulaire sert pour créer ton compte ou te reconnecter.</p>`;
+        <form data-form="accmail" class="col" style="gap:10px"><label class="f">Prénom<input class="inp" name="name" maxlength="40" value="${esc(S.userName || '')}" autocomplete="given-name"></label><label class="f">E-mail<input class="inp" name="email" type="email" required maxlength="200" placeholder="prenom@exemple.fr" autocomplete="email" value="${esc(ACC.email || '')}"></label>${API.perso ? PCODE() + '<button class="btn pri">Se connecter</button>' : '<button class="btn pri">Recevoir mon code</button>'}</form>
+        ${API.perso ? '<p class="muted small" style="margin:0">Tempo perso : le code personnel est celui que tu as réglé dans Cloudflare.</p>' : '<p class="muted small" style="margin:0">Pas de mot de passe : un code à 6 chiffres arrive par e-mail. Le même formulaire sert pour créer ton compte ou te reconnecter.</p>'}`;
     return `${head}<div class="accw">${wantBox()}<section class="card col" style="gap:12px"><h2>${ACC.step === 'code' ? 'Vérifie ta boîte mail' : 'Créer mon compte ou me connecter'}</h2>${ACC.step === 'code' ? '' : `<p class="ink2" style="margin:0">Le compte est gratuit. Ton planning actuel est gardé et envoyé sur ton compte.</p>${why}`}${form}</section></div>`;
   }
   const sub = S.user.sub;
   return `${head}<div class="accw">${wantBox()}
     <section class="card col" style="gap:4px"><div class="set"><span class="av" style="width:44px;height:44px;font-size:18px">${esc((S.user.name || '?')[0].toUpperCase())}</span><div class="grow"><b>${esc(S.user.name)}</b><div class="muted small">${esc(S.user.email)} · synchronisé</div></div></div>
       <form data-form="accname" class="row" style="gap:8px;flex-wrap:nowrap"><input class="inp" name="name" maxlength="40" value="${esc(S.user.name)}" aria-label="Prénom"><button class="btn">Renommer</button></form></section>
-    <section class="card col" style="gap:10px"><div class="top"><h2>Mon offre</h2>${isPlus() ? PLUSB : ''}</div>
+    <section class="card col offre" style="gap:10px"><div class="top"><h2>Mon offre</h2>${isPlus() ? PLUSB : ''}</div>
       <div class="set" style="border:0;padding:0"><div class="grow"><b>${isPlus() ? SUBN[sub && sub.kind] || 'tempo+' : 'Gratuit'}</b><div class="muted small">${isPlus() ? subDetail() : 'Planning intelligent, dictée, lieux et personnes, synchro sur 2 appareils.'}</div></div>${sub && sub.manage ? '<button class="btn sm" data-act="portal">Gérer ou résilier</button>' : `<a class="btn sm ${isPlus() ? '' : 'pri'}" href="#offres">${isPlus() ? 'Voir les offres' : 'Passer à tempo+'}</a>`}</div>
       ${!sub || sub.source !== 'stripe' ? `<div class="lbl" style="margin-top:6px">Code promo ou code testeur</div>${promoBox().replace('margin-bottom:14px', '')}` : ''}
       ${isPlus() ? '<p class="muted small" style="margin:0">Agendas connectés, résumés par e-mail et trajets se règlent dans <a href="#reglages">Réglages</a>.</p>' : ''}</section>

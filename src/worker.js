@@ -25,6 +25,18 @@ export default {
       const path = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean);
       return onRequest({ request, env, params: { path }, waitUntil: ctx.waitUntil.bind(ctx) });
     }
+    // Version personnelle (PERSO = "1") : pas de site vitrine ni de pages légales, tout mène à l'appli.
+    if (env.PERSO === '1') {
+      const p = url.pathname;
+      if (p === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      if (p === '/manifest.webmanifest') {
+        const m = await (await env.ASSETS.fetch(request)).json();
+        Object.assign(m, { name: 'Tempo perso', short_name: 'Tempo perso', id: '/app/?perso' });
+        return new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache' } });
+      }
+      if (!/^\/(app\/|assets\/|sw\.js$|favicon)/.test(p)) return Response.redirect(url.origin + '/app/', 302);
+      return env.ASSETS.fetch(request);
+    }
     const base = (env.SITE_URL || env.APP_URL || url.origin).replace(/\/$/, '');
     if (url.pathname === '/sitemap.xml') return new Response(sitemap(base), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
     if (url.pathname === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${base}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });

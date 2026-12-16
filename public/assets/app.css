@@ -470,3 +470,5 @@ body.focusing{overflow:hidden}
 .mxsel .field>span{display:none}.mxsel .field::before{content:"⇄";font-weight:700}
 .mxempty{padding:10px;border:1px dashed var(--line2);border-radius:10px;text-align:center}
 @media (max-width:760px){.mx{grid-template-columns:1fr}.mxh,.mxv{display:none}.mxq{min-height:0}}
+/* Tempo perso : pas d'offre ni de badge tempo+ */
+body.perso .plusb,body.perso .upg,body.perso .upgbtn,body.perso .upgm,body.perso .offre,body.perso .wantb{display:none!important}

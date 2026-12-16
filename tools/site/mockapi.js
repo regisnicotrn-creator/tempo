@@ -1,7 +1,9 @@
 // Aperçu uniquement : simule le serveur Tempo dans le navigateur (aucune donnée ne part).
 // N'est jamais copié dans public/ ni mis en ligne.
 (() => {
-  const K = 'tempo-mock2';
+  // ?perso=1 : simule la version personnelle (code de démonstration 123456)
+  const PERSO = /[?&]perso=1/.test(location.search);
+  const K = PERSO ? 'tempo-mock-perso' : 'tempo-mock2';
   const db = JSON.parse(localStorage.getItem(K) || 'null') || { auth: false, name: 'Gis', email: 'gis@exemple.fr', plus: false, people: null, groups: null, cal: null, ev: 0 };
   const keep = () => localStorage.setItem(K, JSON.stringify(db));
   const kd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -34,9 +36,9 @@
     const i = url.pathname.indexOf('/api/'); if (i < 0) return orig(u, o);
     const p = url.pathname.slice(i + 4), m = (o.method || 'GET').toUpperCase(), b = o.body ? JSON.parse(o.body) : {};
     await new Promise(r => setTimeout(r, 200));
-    if (p === '/me' && m === 'GET') return J({ user: db.auth ? { email: db.email, name: db.name, plus: db.plus, sub: db.sub || null, prefs: db.prefs || null } : null, google: false, mail: true, pay: true, traffic: true, push: true });
+    if (p === '/me' && m === 'GET') return PERSO ? J({ perso: true, user: db.auth ? { email: db.email, name: db.name, plus: true, sub: null, prefs: null } : null, google: false, mail: false, pay: false, traffic: false, push: true }) : J({ user: db.auth ? { email: db.email, name: db.name, plus: db.plus, sub: db.sub || null, prefs: db.prefs || null } : null, google: false, mail: true, pay: true, traffic: true, push: true });
     if (p === '/auth/magic') { db.email = b.email || db.email; keep(); return J({ ok: true }); }
-    if (p === '/auth/code') { db.auth = true; db.name = b.name || db.email.split('@')[0]; keep(); return J({ ok: true, user: { email: db.email, name: db.name } }); }
+    if (p === '/auth/code') { if (PERSO) { if (b.code !== '123456') return new Response(JSON.stringify({ error: 'Adresse ou code incorrect' }), { status: 400, headers: { 'Content-Type': 'application/json' } }); db.email = String(b.email || '').trim().toLowerCase(); } db.auth = true; db.name = b.name || db.email.split('@')[0]; keep(); return J({ ok: true, user: { email: db.email, name: db.name } }); }
     if (p === '/auth/logout') { db.auth = false; keep(); return J({ ok: true }); }
     if (!db.auth) return J({ error: 'Connexion requise' }, 401);
     if (p === '/me' && m === 'PATCH') { db.name = b.name; keep(); return J({ ok: true }); }
