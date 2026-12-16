@@ -2,7 +2,7 @@
 // N'est jamais copié dans public/ ni mis en ligne.
 (() => {
   // ?perso=1 : simule la version personnelle (code de démonstration 123456)
-  const PERSO = /[?&]perso=1/.test(location.search);
+  const PERSO = !!window.MOCK_PERSO || /[?&]perso=1/.test(location.search);
   const K = PERSO ? 'tempo-mock-perso' : 'tempo-mock2';
   const db = JSON.parse(localStorage.getItem(K) || 'null') || { auth: false, name: 'Gis', email: 'gis@exemple.fr', plus: false, people: null, groups: null, cal: null, ev: 0 };
   const keep = () => localStorage.setItem(K, JSON.stringify(db));
