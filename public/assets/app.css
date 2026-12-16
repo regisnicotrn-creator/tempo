@@ -472,3 +472,41 @@ body.focusing{overflow:hidden}
 @media (max-width:760px){.mx{grid-template-columns:1fr}.mxh,.mxv{display:none}.mxq{min-height:0}}
 /* Tempo perso : pas d'offre ni de badge tempo+ */
 body.perso .plusb,body.perso .upg,body.perso .upgbtn,body.perso .upgm,body.perso .offre,body.perso .wantb{display:none!important}
+/* Lot 9 : fenêtre de tâche en blocs, plus lisible */
+.tm{padding-bottom:0}
+.tm .msec{display:flex;flex-direction:column;gap:14px;padding:16px;border:1px solid var(--line2);border-radius:14px;background:color-mix(in srgb,var(--surf2) 60%,transparent)}
+.tm .msec h3{margin:0;font-size:16px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px}
+.tm .f{font-size:14px;font-weight:600;color:var(--ink2)}
+.tm .muted.small,.tm .small{font-size:13px}
+.tm .chips button{min-height:44px;padding:8px 14px;font-size:14px}
+.tm .inp,.tm .field{min-height:46px;font-size:16px}
+.tm .mset{padding:2px 0;border:0;font-size:15px;color:var(--ink)}
+.tm details.more summary{position:relative;padding-right:28px;cursor:pointer;font-size:16px;font-weight:700;color:var(--ink);list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:32px}
+.tm details.more summary::-webkit-details-marker{display:none}
+.tm details.more summary::after{content:'▾';position:absolute;right:4px;top:4px;font-size:18px;color:var(--mute);transition:transform .2s}
+.tm details.more[open] summary::after{transform:rotate(180deg)}
+.tm details.more summary .muted{font-weight:400;width:100%}
+.tm .mfoot{position:sticky;bottom:0;margin:0 -22px;padding:12px 22px calc(12px + env(safe-area-inset-bottom));background:var(--surf);border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:8px;z-index:2}
+.tm .recap{color:var(--ink2);font-weight:600}
+.tm .mfoot .btn{min-height:46px}
+.tm :focus-visible{outline:3px solid var(--accInk);outline-offset:2px}
+@media (max-width:520px){.tm .msec{padding:12px}}
+/* Lot 9 : liste repliable de la journée */
+.acc{gap:8px}
+.acclist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.acci{border:1px solid var(--line2);border-left:4px solid var(--cc);border-radius:12px;background:var(--surf2);overflow:hidden}
+.acci.cur{border-color:var(--accInk);border-left-color:var(--cc);box-shadow:0 0 0 1px var(--accInk) inset}
+.acci.done .tt{text-decoration:line-through;color:var(--mute)}
+.acch{display:flex;align-items:center;gap:4px;min-height:52px;padding:0 6px 0 8px}
+.accchk{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;font-weight:800;color:var(--onAcc);margin:0 4px}
+.accchk[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+.acct{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:48px;text-align:left;font-size:15px;color:var(--ink)}
+.acct .num{flex:none;width:44px;font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:600}
+.acct .dot{flex:none;width:10px;height:10px;border-radius:50%}
+.acct .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.acct .nowtag{flex:none;font-size:12px;font-weight:700;color:var(--onAcc);background:var(--acc);border-radius:999px;padding:2px 8px}
+.acct .chev{flex:none;color:var(--mute);transition:transform .2s;font-size:16px;padding:0 4px}
+.acct[aria-expanded=true] .chev{transform:rotate(180deg)}
+.acci .wz{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:#33CCFF22}
+.accb{padding:12px 14px 14px;border-top:1px solid var(--line)}
+.acct:focus-visible,.accchk:focus-visible,.acci .wz:focus-visible{outline:3px solid var(--accInk);outline-offset:2px}
