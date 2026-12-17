@@ -36,8 +36,16 @@ const THEMES = {
   sombre: { n: 'Sombre', bg: '#0D1015', surf: '#161B22', surf2: '#1A2028', side: '#11151B', field: '#0F1318', line: '#1E242D', line2: '#2A313B', ink: '#E8ECF1', ink2: '#B4BDC9', mute: '#8B95A3', faint: '#5B6470', meal: '#262D36', dark: true, sw: '#0D1015' },
   clair: { n: 'Clair', bg: '#F5F6F8', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#FFFFFF', field: '#FFFFFF', line: '#E6E8EC', line2: '#D5D9E0', ink: '#15181E', ink2: '#3E4552', mute: '#5B6270', faint: '#9AA1AC', meal: '#EEF0F3', sw: '#F5F6F8' },
   ambre: { n: 'Anti lumière bleue', bg: '#F7EEDC', surf: '#FFF9EE', surf2: '#FFF9EE', side: '#F3E6CC', field: '#FFFCF5', line: '#E6D5B5', line2: '#D9C3A0', ink: '#3A2A1B', ink2: '#5A4630', mute: '#6E5638', faint: '#A68F6E', meal: '#EFE1C6', warm: true, sw: '#F7EEDC' },
-  pastel: { n: 'Pastel', bg: '#FAF6FF', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#F4EEFC', field: '#FFFFFF', line: '#E9E1F7', line2: '#DDD2F0', ink: '#2E2440', ink2: '#4A3E5E', mute: '#6B5F80', faint: '#A397B5', meal: '#EFE8FA', sw: 'linear-gradient(135deg,#F4EEFC,#FBD6E5)' }
+  pastel: { n: 'Pastel', bg: '#FAF6FF', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#F4EEFC', field: '#FFFFFF', line: '#E9E1F7', line2: '#DDD2F0', ink: '#2E2440', ink2: '#4A3E5E', mute: '#6B5F80', faint: '#A397B5', meal: '#EFE8FA', sw: 'linear-gradient(135deg,#F4EEFC,#FBD6E5)' },
+  // Thèmes tempo+ : ils changent aussi les polices, les formes et les effets (voir app.css, html[data-th=…]). Chacun a sa couleur d'accent.
+  fluo: { n: 'Fluo', plus: true, bg: '#07070A', surf: '#101016', surf2: '#13131B', side: '#0A0A0E', field: '#0B0B10', line: '#1D1D27', line2: '#2A2A38', ink: '#F2F2F7', ink2: '#C3C3D1', mute: '#9090A3', faint: '#5C5C6E', meal: '#1A1A24', dark: true, acc: { c: '#C6FF00', ink: '#C6FF00', on: '#0B0F00' }, sw: 'linear-gradient(135deg,#07070A,#C6FF00)' },
+  diy: { n: 'DIY', plus: true, bg: '#D9C3A0', surf: '#FFFDF6', surf2: '#FFFDF6', side: '#D2BA94', field: '#FFFDF6', line: '#E4D6BE', line2: '#BFA37A', ink: '#2A2622', ink2: '#4A4239', mute: '#6B5E4E', faint: '#9C8C76', meal: '#EFE3CC', acc: { c: '#F25C3B', ink: '#C2401F', on: '#FFFFFF' }, sw: 'linear-gradient(135deg,#D9C3A0,#F25C3B)' },
+  aurore: { n: 'Aurore', plus: true, bg: '#060B1A', surf: 'rgba(20,32,58,.62)', surf2: '#13203A', side: 'rgba(8,16,34,.78)', field: 'rgba(10,20,40,.7)', line: 'rgba(124,245,200,.14)', line2: 'rgba(160,180,230,.24)', ink: '#EAF2FF', ink2: '#BCCBE6', mute: '#8FA2C4', faint: '#5D6E8E', meal: 'rgba(40,60,100,.5)', dark: true, acc: { c: '#7CF5C8', ink: '#7CF5C8', on: '#062A20' }, sw: 'linear-gradient(135deg,#060B1A,#7CF5C8)' },
+  zen: { n: 'Zen', plus: true, bg: '#F4F1EA', surf: '#F4F1EA', surf2: '#FBFAF6', side: '#EFEBE2', field: '#FBFAF6', line: '#DAD4C8', line2: '#C9C1B2', ink: '#1F1D1A', ink2: '#3D3A35', mute: '#6A655C', faint: '#A39D92', meal: '#E9E4D9', acc: { c: '#C8372D', ink: '#A82A21', on: '#FFFFFF' }, sw: 'linear-gradient(135deg,#F4F1EA,#1F1D1A)' },
+  cyber: { n: '2077', plus: true, bg: '#03060D', surf: 'rgba(10,22,38,.82)', surf2: '#0A1626', side: 'rgba(4,10,20,.9)', field: '#050C17', line: '#0F2A3A', line2: '#16405A', ink: '#E6FBFF', ink2: '#AFCFDA', mute: '#7FA3B2', faint: '#4D6B78', meal: '#0E2233', dark: true, acc: { c: '#00F0FF', ink: '#00F0FF', on: '#00161A' }, sw: 'linear-gradient(135deg,#03060D,#00F0FF)' },
+  fleurs: { n: 'Fleurs', plus: true, bg: '#FFF4F2', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#FFECEA', field: '#FFFFFF', line: '#F6DDE0', line2: '#EEC7CD', ink: '#3A2430', ink2: '#5A3E4C', mute: '#866A78', faint: '#B79DAA', meal: '#FBE7EA', acc: { c: '#E8577E', ink: '#C2386A', on: '#FFFFFF' }, sw: 'linear-gradient(135deg,#FFF4F2,#E8577E)' }
 };
+const themeOk = k => THEMES[k] && (!THEMES[k].plus || isPlus());
 const ACCENTS = [
   { c: '#5EEAD4', ink: '#0F766E', on: '#062A24', n: 'Bleu-vert' }, { c: '#60A5FA', ink: '#1D4ED8', on: '#0B1B3A', n: 'Bleu' },
   { c: '#A78BFA', ink: '#6D28D9', on: '#1E1240', n: 'Violet' }, { c: '#FBBF24', ink: '#B45309', on: '#2A1D06', n: 'Ambre' },
@@ -90,14 +98,16 @@ const ovOf = k => (S.dayOv || {})[k] || null, WAKEk = k => ovOf(k)?.wake ?? WAKE
 
 // ---------------------------------------------------------------- thème
 function applyTheme() {
-  const th = THEMES[S.theme] || THEMES.sombre, a = ACCENTS[S.accent] || ACCENTS[0], r = document.documentElement.style;
+  const tk = themeOk(S.theme) ? S.theme : 'sombre', th = THEMES[tk], a = ACCENTS[S.accent] || ACCENTS[0], r = document.documentElement.style;
+  document.documentElement.dataset.th = tk;
   let acc = a.c, ink = th.dark ? a.c : a.ink, on = a.on;
+  if (th.acc) { acc = th.acc.c; ink = th.acc.ink; on = th.acc.on; }
   if (th.warm && S.accent <= 2) { acc = '#C2410C'; ink = '#9A3412'; on = '#FFFFFF'; }
   Object.entries({ bg: th.bg, surf: th.surf, surf2: th.surf2, side: th.side, field: th.field, line: th.line, line2: th.line2, ink: th.ink, ink2: th.ink2, mute: th.mute, faint: th.faint, meal: th.meal, acc, accInk: ink, onAcc: on }).forEach(([k, v]) => r.setProperty('--' + k, v));
-  r.setProperty('--accSoft', `color-mix(in srgb, ${acc} ${th.dark ? 12 : 16}%, ${th.surf})`);
+  r.setProperty('--accSoft', `color-mix(in srgb, ${acc} ${th.dark ? 14 : 16}%, ${th.surf2})`);
   r.setProperty('--shadow', th.dark ? '0 18px 40px rgba(0,0,0,.45)' : '0 12px 32px rgba(30,30,60,.14)');
   r.colorScheme = th.dark ? 'dark' : 'light';
-  document.querySelector('meta[name=theme-color]').content = th.bg;
+  document.querySelector('meta[name=theme-color]').content = th.bg.startsWith('#') ? th.bg : '#0D1015';
   document.body.style.zoom = S.a11y.size / 100;
   document.body.classList.toggle('cb', S.a11y.cb);
   document.documentElement.lang = S.lang;
@@ -228,7 +238,7 @@ function vdiModal() {
   const d = parseKey(M.k), vs = vdiDay(M.k);
   return `<div class="modal" role="dialog" aria-label="Échéances VDI"><div class="top"><h2 style="margin:0">${vdiBadge}${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
   <p class="muted small" style="margin:0">${vs.length > 1 ? vs.length + ' textes entrent en vigueur à cette date.' : 'Un texte entre en vigueur à cette date.'}</p>
-  ${vs.map(v => `<section class="card col" style="gap:6px;border-color:color-mix(in srgb, ${EVC.vdi} 45%, var(--line))"><b>${esc(v.title)}</b><span class="muted small">${esc(v.label || '')}${(v.themes || []).length ? ' · ' + esc(v.themes.join(', ')) : ''}</span>${v.phrase ? `<p class="ink2" style="margin:0">${esc(v.phrase)}</p>` : ''}<div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn pri sm" href="${esc(v.lien)}" target="_blank" rel="noopener">Ouvrir la fiche dans VDI</a>${v.source ? `<a class="btn sm" href="${esc(v.source)}" target="_blank" rel="noopener">Texte officiel</a>` : ''}</div></section>`).join('')}</div>`;
+  ${vs.map(v => `<section class="card col" style="gap:6px;border-color:color-mix(in srgb, ${EVC.vdi} 45%, var(--line))"><b>${esc(v.title)}</b><span class="muted small">${esc(v.label || '')}${(v.themes || []).length ? ' · ' + esc(v.themes.join(', ')) : ''}</span>${v.phrase ? `<p class="ink2" style="margin:0">${esc(v.phrase)}</p>` : ''}<div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn pri sm" href="${esc(v.lien)}">Ouvrir la fiche dans VDI</a>${v.source ? `<a class="btn sm" href="${esc(v.source)}" target="_blank" rel="noopener">Texte officiel</a>` : ''}</div></section>`).join('')}</div>`;
 }
 function eventsOn(k) {
   const md = k.slice(5), out = [];
@@ -719,7 +729,7 @@ function vReglages() {
     <div class="set"><span class="grow">${DEMO ? 'Tu es en mode exemple' : 'Voir un exemple de planning'}<div class="muted small">${DEMO ? 'Les données affichées sont fictives.' : 'Une copie de démonstration : ton planning n’est ni modifié ni effacé.'}</div></span><button class="btn sm" data-act="${DEMO ? 'exitdemo' : 'sample'}">${DEMO ? 'Revenir à mon planning' : 'Voir l’exemple'}</button></div>
     <div class="set"><span class="grow" style="color:#F87171">Effacer toutes mes données de cet appareil</span><button class="btn sm" data-act="wipe">Effacer</button></div></section>
   <section class="card"><h2>Apparence</h2>
-    <div class="set"><span class="grow">Thème</span><div style="width:220px">${sel('theme2', S.theme, Object.entries(THEMES).map(([v, t]) => ({ v, label: t.n, dot: t.sw })), v => { S.theme = v; save(true); render(); })}</div></div>
+    <div class="set"><span class="grow">Thème</span><div style="width:220px">${sel('theme2', S.theme, THEMEOPTS(), setTheme)}</div></div>
     <div class="set"><span class="grow">Couleur de mise en avant</span><div class="sw">${ACCENTS.map((x, i) => `<button aria-label="${x.n}" aria-pressed="${i === S.accent}" style="background:${x.c}" data-act="accent" data-i="${i}"></button>`).join('')}</div></div>
     <div class="set"><span class="grow">Taille du texte</span><div style="width:160px">${sel('size', S.a11y.size, [90, 100, 110, 120, 130].map(v => ({ v, label: v + ' %' })), v => { S.a11y.size = +v; save(true); render(); })}</div></div>
     <div class="set"><span class="grow">Mode daltonien (motifs sur les catégories)</span>${sw(S.a11y.cb, 'cb')}</div>
@@ -1096,7 +1106,14 @@ const bookFind = q => { const n = norm(q); if (n.length < 2) return []; return (
 function bookFor(text, loose) {
   const n = ' ' + norm(text) + ' '; if (n.trim().length < 2) return null;
   const L = (S.book || []).filter(b => b.adr).sort((a, b) => b.name.length - a.name.length);
-  return L.find(b => loose ? new RegExp(`[ '’](chez|a|au|avec|voir|chez le|chez la) ${norm(b.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `).test(n) || new RegExp(`[ '’]${norm(b.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `).test(n) && b.name.length > 3 : norm(b.name) === n.trim()) || null;
+  if (!loose) return L.find(b => norm(b.name) === n.trim()) || null;
+  const rx = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cite = nm => new RegExp(`[ '’](chez|a|au|avec|voir|chez le|chez la) ${rx(nm)}[ ,.;!?]`).test(n) || nm.length > 3 && new RegExp(`[ '’]${rx(nm)}[ ,.;!?]`).test(n);
+  const hit = L.find(b => cite(norm(b.name))); if (hit) return hit;
+  // Seulement le prénom (« chez Fabrice » pour « Fabrice Martin »), s'il n'y a qu'un seul Fabrice
+  const first = b => norm(b.name).split(' ')[0];
+  const fs = L.filter(b => norm(b.name).includes(' ') && first(b).length > 2 && new RegExp(`[ '’](chez|avec|voir|chez le|chez la) ${rx(first(b))}[ ,.;!?]`).test(n));
+  return fs.length === 1 ? fs[0] : null;
 }
 // Ce que Tempo retient d'une tâche pour la prochaine fois : adresse, trajet, catégorie, importance.
 function remember(t) {
@@ -1124,6 +1141,13 @@ function applyGuess() {
   }
   if (!what.length) return false;
   M.guessPrev = prev; M.guessHint = what.join(' · '); return true;
+}
+// Adresse du répertoire citée dans le titre (« Repas chez Fabrice »), tant que l'adresse n'a pas été tapée à la main.
+function applyBook() {
+  if (!M || M.id || M.userLieu) return false;
+  const b = bookFor(M.title || '', true); if (!b || M.lieu === b.adr) return false;
+  if (M.lieu && !M.bookHint && !M.memoHint) return false;
+  M.lieu = b.adr; M.geo = b.geo || null; if (b.trajet) M.trajet = b.trajet; M.bookHint = b.name; M.memoHint = null; return true;
 }
 function applyMemo() {
   if (!M || M.id || M.memoDone) return false;
@@ -1594,7 +1618,7 @@ let lastView = null, FRISE_AUTO = null;
 function render() {
   const v = view();
   for (const k in SEL) delete SEL[k];
-  $('#nav').innerHTML = ['dashboard', 'journee', 'semaine', 'mois', 'annee'].map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${icon(x)}${tr(x)}</a>`).join('') + '<hr>' + ['commun', 'priorites', 'stats', 'objectifs', 'partage', 'reglages'].map(x => `<a href="#${x}" class="sub ${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${tr(x)}${x === 'partage' && S.inbox.length ? `<span class="badge">${S.inbox.length}</span>` : ''}</a>`).join('') + (isPlus() ? '' : `<a href="#offres" class="sub upg ${v === 'offres' ? 'on' : ''}">✦ Passer à tempo+</a>`) + (VDI.on && VDI.url ? `<hr><a href="${esc(VDI.url)}/" target="_blank" rel="noopener" class="sub" title="Ouvrir la veille VDI">${vdiBadge}Ma veille VDI</a>` : '');
+  $('#nav').innerHTML = ['dashboard', 'journee', 'semaine', 'mois', 'annee'].map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${icon(x)}${tr(x)}</a>`).join('') + '<hr>' + ['commun', 'priorites', 'stats', 'objectifs', 'partage', 'reglages'].map(x => `<a href="#${x}" class="sub ${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${tr(x)}${x === 'partage' && S.inbox.length ? `<span class="badge">${S.inbox.length}</span>` : ''}</a>`).join('') + (isPlus() ? '' : `<a href="#offres" class="sub upg ${v === 'offres' ? 'on' : ''}">✦ Passer à tempo+</a>`) + (VDI.on && VDI.url ? `<hr><a href="${esc(VDI.url)}/" class="sub" title="Ouvrir la veille VDI">${vdiBadge}Ma veille VDI</a>` : '');
   $('#tabbar').innerHTML = [['dashboard', 'accueil'], ['journee', 'journee'], ['semaine', 'semaine'], ['mois', 'mois'], ['annee', 'annee']].map(([x, l]) => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${icon(x)}${tr(l)}</a>`).join('') + `<a href="#" data-act="more" class="${['commun', 'priorites', 'offres', 'compte', 'stats', 'objectifs', 'partage', 'reglages'].includes(v) ? 'on' : ''}">${icon('plus')}${tr('plus')}</a>`;
   $('#cats').innerHTML = S.cats.map(c => `<button style="display:flex;align-items:center;gap:8px;text-align:left" data-act="editcat" data-id="${c.id}" title="Modifier ${esc(c.name)}"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</button>`).join('') + '<button class="muted small" style="text-align:left" data-act="newcat">+ Nouvelle catégorie</button>';
   $('#meBox').innerHTML = S.user ? `<span class="av">${esc((S.user.name || '?')[0].toUpperCase())}</span><span style="flex:1;overflow:hidden"><b style="display:block">${esc(S.user.name)}</b><span class="muted small" style="overflow:hidden;text-overflow:ellipsis;display:block">${esc(S.user.email)}</span></span>` : `<span class="av">?</span><span class="small">${API.ok ? 'Sans compte · <b class="link">Créer mon compte</b>' : 'Sans compte · <b class="link">Mon compte</b>'}</span>`;
@@ -1616,7 +1640,8 @@ document.addEventListener('toggle', e => { if (M && e.target.matches && e.target
 addEventListener('hashchange', async () => { if (await handleLinkHash()) return; SHARED = null; closePop(); render(); scrollTo(0, 0); $('#main').focus({ preventScroll: true }); });
 
 // ---------------------------------------------------------------- actions
-const THEMEOPTS = () => Object.entries(THEMES).map(([v, t]) => ({ v, label: t.n, dot: t.sw }));
+const THEMEOPTS = () => Object.entries(THEMES).map(([v, t]) => ({ v, label: (t.plus ? '✦ ' : '') + t.n, dot: t.sw }));
+function setTheme(v) { if (!themeOk(v)) { toast('Ce thème fait partie de tempo+'); location.hash = '#offres'; return; } S.theme = v; save(true); render(); }
 function deleteTask(id) {
   const t = findTask(id); if (!t) return;
   const masterId = t.master || t.parent;
@@ -1704,7 +1729,7 @@ document.addEventListener('click', e => {
   const a = el.dataset.act, id = el.dataset.id;
   if (a === 'closeov') { if (e.target === el) closeModal(); return; }
   switch (a) {
-    case 'theme': { if (POP && POP.anchor === el) { closePop(); return; } const fake = el; fake.dataset.sel = 'themeX'; SEL.themeX = { value: S.theme, options: THEMEOPTS(), onChange: v => { S.theme = v; save(true); render(); } }; openSelect(fake); delete fake.dataset.sel; return; }
+    case 'theme': { if (POP && POP.anchor === el) { closePop(); return; } const fake = el; fake.dataset.sel = 'themeX'; SEL.themeX = { value: S.theme, options: THEMEOPTS(), onChange: setTheme }; openSelect(fake); delete fake.dataset.sel; return; }
     case 'accent': S.accent = +el.dataset.i; save(true); render(); return;
     case 'sel': S.sel = id; break;
     case 'voice': voiceStart(); return;
@@ -1885,7 +1910,7 @@ document.addEventListener('change', e => {
   else if (a === 'fcat') catOf(el.dataset.id).show = el.checked;
   else if (a === 'filt') S.filters[el.dataset.f] = el.checked;
   else if (a === 'importics' || a === 'importjson' || a === 'importcsv') { const f = el.files[0]; if (!f) return; if (f.size > 5e6) { toast('Fichier trop lourd (5 Mo maximum)'); return; } f.text().then(a === 'importics' ? importIcs : a === 'importcsv' ? importCsv : importJson); el.value = ''; return; }
-  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') { if (el.value !== M.lieu) { M.lieu = el.value; M.geo = null; } } else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); else if (l === 'remn') M.remN = el.value; seriesLive(); return; }
+  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') { if (el.value !== M.lieu) { M.lieu = el.value; M.geo = null; M.userLieu = true; M.bookHint = null; } } else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); else if (l === 'remn') M.remN = el.value; seriesLive(); return; }
   else return;
   save(); render();
 });
@@ -1901,10 +1926,10 @@ document.addEventListener('input', e => {
   if (e.target.closest && e.target.closest('.popsearch') && POP) { const q = e.target.value.trim().toLowerCase(); POP.el.querySelectorAll('.opt').forEach(o => o.hidden = !!q && !o.textContent.toLowerCase().includes(q)); return; }
   const l = e.target.dataset.live; if (!l || !M) return;
   if (l === 'note') { M.note = e.target.value; return; }
-  if (l === 'title') { M.title = e.target.value; clearTimeout(M.tm); M.tm = setTimeout(() => { if (!M) return; const p = proposed(M.title, M.d), mm = !M.id && applyMemo(), gg = !M.id && applyGuess(); if ((p && !M.userD && p.v !== M.d) || mm || gg) { if (p && !M.userD) M.d = p.v; renderModal(); } }, 500); }
+  if (l === 'title') { M.title = e.target.value; clearTimeout(M.tm); M.tm = setTimeout(() => { if (!M) return; const p = proposed(M.title, M.d), mm = !M.id && applyMemo(), gg = !M.id && applyGuess(), bb = !M.id && applyBook(); if ((p && !M.userD && p.v !== M.d) || mm || gg || bb) { if (p && !M.userD) M.d = p.v; renderModal(); } }, 500); }
   else if (l === 'cname') M.name = e.target.value;
   else if (l === 'ncname') M.newCat.name = e.target.value;
-  else if (l === 'lieu') { M.lieu = e.target.value; M.geo = null; M.bookHint = null; adrSearch(e.target); seriesLive(); }
+  else if (l === 'lieu') { M.lieu = e.target.value; M.geo = null; M.bookHint = null; M.userLieu = true; adrSearch(e.target); seriesLive(); }
   else if (l === 'trajet' && M.kind === 'series') { M.trajet = clamp(+e.target.value || 0, 0, 240); seriesLive(); }
   else if (l === 'bk') { M.e[e.target.name] = e.target.value; if (e.target.name === 'adr') { M.e.geo = null; adrSearch(e.target); } }
   else if (l === 'gcode') M.code = e.target.value;
