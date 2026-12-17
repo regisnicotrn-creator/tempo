@@ -36,8 +36,16 @@ const THEMES = {
   sombre: { n: 'Sombre', bg: '#0D1015', surf: '#161B22', surf2: '#1A2028', side: '#11151B', field: '#0F1318', line: '#1E242D', line2: '#2A313B', ink: '#E8ECF1', ink2: '#B4BDC9', mute: '#8B95A3', faint: '#5B6470', meal: '#262D36', dark: true, sw: '#0D1015' },
   clair: { n: 'Clair', bg: '#F5F6F8', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#FFFFFF', field: '#FFFFFF', line: '#E6E8EC', line2: '#D5D9E0', ink: '#15181E', ink2: '#3E4552', mute: '#5B6270', faint: '#9AA1AC', meal: '#EEF0F3', sw: '#F5F6F8' },
   ambre: { n: 'Anti lumière bleue', bg: '#F7EEDC', surf: '#FFF9EE', surf2: '#FFF9EE', side: '#F3E6CC', field: '#FFFCF5', line: '#E6D5B5', line2: '#D9C3A0', ink: '#3A2A1B', ink2: '#5A4630', mute: '#6E5638', faint: '#A68F6E', meal: '#EFE1C6', warm: true, sw: '#F7EEDC' },
-  pastel: { n: 'Pastel', bg: '#FAF6FF', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#F4EEFC', field: '#FFFFFF', line: '#E9E1F7', line2: '#DDD2F0', ink: '#2E2440', ink2: '#4A3E5E', mute: '#6B5F80', faint: '#A397B5', meal: '#EFE8FA', sw: 'linear-gradient(135deg,#F4EEFC,#FBD6E5)' }
+  pastel: { n: 'Pastel', bg: '#FAF6FF', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#F4EEFC', field: '#FFFFFF', line: '#E9E1F7', line2: '#DDD2F0', ink: '#2E2440', ink2: '#4A3E5E', mute: '#6B5F80', faint: '#A397B5', meal: '#EFE8FA', sw: 'linear-gradient(135deg,#F4EEFC,#FBD6E5)' },
+  // Thèmes tempo+ : ils changent aussi les polices, les formes et les effets (voir app.css, html[data-th=…]). Chacun a sa couleur d'accent.
+  fluo: { n: 'Fluo', plus: true, bg: '#07070A', surf: '#101016', surf2: '#13131B', side: '#0A0A0E', field: '#0B0B10', line: '#1D1D27', line2: '#2A2A38', ink: '#F2F2F7', ink2: '#C3C3D1', mute: '#9090A3', faint: '#5C5C6E', meal: '#1A1A24', dark: true, acc: { c: '#C6FF00', ink: '#C6FF00', on: '#0B0F00' }, sw: 'linear-gradient(135deg,#07070A,#C6FF00)' },
+  diy: { n: 'DIY', plus: true, bg: '#D9C3A0', surf: '#FFFDF6', surf2: '#FFFDF6', side: '#D2BA94', field: '#FFFDF6', line: '#E4D6BE', line2: '#BFA37A', ink: '#2A2622', ink2: '#4A4239', mute: '#6B5E4E', faint: '#9C8C76', meal: '#EFE3CC', acc: { c: '#F25C3B', ink: '#C2401F', on: '#FFFFFF' }, sw: 'linear-gradient(135deg,#D9C3A0,#F25C3B)' },
+  aurore: { n: 'Aurore', plus: true, bg: '#060B1A', surf: 'rgba(20,32,58,.62)', surf2: '#13203A', side: 'rgba(8,16,34,.78)', field: 'rgba(10,20,40,.7)', line: 'rgba(124,245,200,.14)', line2: 'rgba(160,180,230,.24)', ink: '#EAF2FF', ink2: '#BCCBE6', mute: '#8FA2C4', faint: '#5D6E8E', meal: 'rgba(40,60,100,.5)', dark: true, acc: { c: '#7CF5C8', ink: '#7CF5C8', on: '#062A20' }, sw: 'linear-gradient(135deg,#060B1A,#7CF5C8)' },
+  zen: { n: 'Zen', plus: true, bg: '#F4F1EA', surf: '#F4F1EA', surf2: '#FBFAF6', side: '#EFEBE2', field: '#FBFAF6', line: '#DAD4C8', line2: '#C9C1B2', ink: '#1F1D1A', ink2: '#3D3A35', mute: '#6A655C', faint: '#A39D92', meal: '#E9E4D9', acc: { c: '#C8372D', ink: '#A82A21', on: '#FFFFFF' }, sw: 'linear-gradient(135deg,#F4F1EA,#1F1D1A)' },
+  cyber: { n: '2077', plus: true, bg: '#03060D', surf: 'rgba(10,22,38,.82)', surf2: '#0A1626', side: 'rgba(4,10,20,.9)', field: '#050C17', line: '#0F2A3A', line2: '#16405A', ink: '#E6FBFF', ink2: '#AFCFDA', mute: '#7FA3B2', faint: '#4D6B78', meal: '#0E2233', dark: true, acc: { c: '#00F0FF', ink: '#00F0FF', on: '#00161A' }, sw: 'linear-gradient(135deg,#03060D,#00F0FF)' },
+  fleurs: { n: 'Fleurs', plus: true, bg: '#FFF4F2', surf: '#FFFFFF', surf2: '#FFFFFF', side: '#FFECEA', field: '#FFFFFF', line: '#F6DDE0', line2: '#EEC7CD', ink: '#3A2430', ink2: '#5A3E4C', mute: '#866A78', faint: '#B79DAA', meal: '#FBE7EA', acc: { c: '#E8577E', ink: '#C2386A', on: '#FFFFFF' }, sw: 'linear-gradient(135deg,#FFF4F2,#E8577E)' }
 };
+const themeOk = k => THEMES[k] && (!THEMES[k].plus || isPlus());
 const ACCENTS = [
   { c: '#5EEAD4', ink: '#0F766E', on: '#062A24', n: 'Bleu-vert' }, { c: '#60A5FA', ink: '#1D4ED8', on: '#0B1B3A', n: 'Bleu' },
   { c: '#A78BFA', ink: '#6D28D9', on: '#1E1240', n: 'Violet' }, { c: '#FBBF24', ink: '#B45309', on: '#2A1D06', n: 'Ambre' },
@@ -90,14 +98,16 @@ const ovOf = k => (S.dayOv || {})[k] || null, WAKEk = k => ovOf(k)?.wake ?? WAKE
 
 // ---------------------------------------------------------------- thème
 function applyTheme() {
-  const th = THEMES[S.theme] || THEMES.sombre, a = ACCENTS[S.accent] || ACCENTS[0], r = document.documentElement.style;
+  const tk = themeOk(S.theme) ? S.theme : 'sombre', th = THEMES[tk], a = ACCENTS[S.accent] || ACCENTS[0], r = document.documentElement.style;
+  document.documentElement.dataset.th = tk;
   let acc = a.c, ink = th.dark ? a.c : a.ink, on = a.on;
+  if (th.acc) { acc = th.acc.c; ink = th.acc.ink; on = th.acc.on; }
   if (th.warm && S.accent <= 2) { acc = '#C2410C'; ink = '#9A3412'; on = '#FFFFFF'; }
   Object.entries({ bg: th.bg, surf: th.surf, surf2: th.surf2, side: th.side, field: th.field, line: th.line, line2: th.line2, ink: th.ink, ink2: th.ink2, mute: th.mute, faint: th.faint, meal: th.meal, acc, accInk: ink, onAcc: on }).forEach(([k, v]) => r.setProperty('--' + k, v));
-  r.setProperty('--accSoft', `color-mix(in srgb, ${acc} ${th.dark ? 12 : 16}%, ${th.surf})`);
+  r.setProperty('--accSoft', `color-mix(in srgb, ${acc} ${th.dark ? 14 : 16}%, ${th.surf2})`);
   r.setProperty('--shadow', th.dark ? '0 18px 40px rgba(0,0,0,.45)' : '0 12px 32px rgba(30,30,60,.14)');
   r.colorScheme = th.dark ? 'dark' : 'light';
-  document.querySelector('meta[name=theme-color]').content = th.bg;
+  document.querySelector('meta[name=theme-color]').content = th.bg.startsWith('#') ? th.bg : '#0D1015';
   document.body.style.zoom = S.a11y.size / 100;
   document.body.classList.toggle('cb', S.a11y.cb);
   document.documentElement.lang = S.lang;
@@ -719,7 +729,7 @@ function vReglages() {
     <div class="set"><span class="grow">${DEMO ? 'Tu es en mode exemple' : 'Voir un exemple de planning'}<div class="muted small">${DEMO ? 'Les données affichées sont fictives.' : 'Une copie de démonstration : ton planning n’est ni modifié ni effacé.'}</div></span><button class="btn sm" data-act="${DEMO ? 'exitdemo' : 'sample'}">${DEMO ? 'Revenir à mon planning' : 'Voir l’exemple'}</button></div>
     <div class="set"><span class="grow" style="color:#F87171">Effacer toutes mes données de cet appareil</span><button class="btn sm" data-act="wipe">Effacer</button></div></section>
   <section class="card"><h2>Apparence</h2>
-    <div class="set"><span class="grow">Thème</span><div style="width:220px">${sel('theme2', S.theme, Object.entries(THEMES).map(([v, t]) => ({ v, label: t.n, dot: t.sw })), v => { S.theme = v; save(true); render(); })}</div></div>
+    <div class="set"><span class="grow">Thème</span><div style="width:220px">${sel('theme2', S.theme, THEMEOPTS(), setTheme)}</div></div>
     <div class="set"><span class="grow">Couleur de mise en avant</span><div class="sw">${ACCENTS.map((x, i) => `<button aria-label="${x.n}" aria-pressed="${i === S.accent}" style="background:${x.c}" data-act="accent" data-i="${i}"></button>`).join('')}</div></div>
     <div class="set"><span class="grow">Taille du texte</span><div style="width:160px">${sel('size', S.a11y.size, [90, 100, 110, 120, 130].map(v => ({ v, label: v + ' %' })), v => { S.a11y.size = +v; save(true); render(); })}</div></div>
     <div class="set"><span class="grow">Mode daltonien (motifs sur les catégories)</span>${sw(S.a11y.cb, 'cb')}</div>
@@ -1616,7 +1626,8 @@ document.addEventListener('toggle', e => { if (M && e.target.matches && e.target
 addEventListener('hashchange', async () => { if (await handleLinkHash()) return; SHARED = null; closePop(); render(); scrollTo(0, 0); $('#main').focus({ preventScroll: true }); });
 
 // ---------------------------------------------------------------- actions
-const THEMEOPTS = () => Object.entries(THEMES).map(([v, t]) => ({ v, label: t.n, dot: t.sw }));
+const THEMEOPTS = () => Object.entries(THEMES).map(([v, t]) => ({ v, label: (t.plus ? '✦ ' : '') + t.n, dot: t.sw }));
+function setTheme(v) { if (!themeOk(v)) { toast('Ce thème fait partie de tempo+'); location.hash = '#offres'; return; } S.theme = v; save(true); render(); }
 function deleteTask(id) {
   const t = findTask(id); if (!t) return;
   const masterId = t.master || t.parent;
@@ -1704,7 +1715,7 @@ document.addEventListener('click', e => {
   const a = el.dataset.act, id = el.dataset.id;
   if (a === 'closeov') { if (e.target === el) closeModal(); return; }
   switch (a) {
-    case 'theme': { if (POP && POP.anchor === el) { closePop(); return; } const fake = el; fake.dataset.sel = 'themeX'; SEL.themeX = { value: S.theme, options: THEMEOPTS(), onChange: v => { S.theme = v; save(true); render(); } }; openSelect(fake); delete fake.dataset.sel; return; }
+    case 'theme': { if (POP && POP.anchor === el) { closePop(); return; } const fake = el; fake.dataset.sel = 'themeX'; SEL.themeX = { value: S.theme, options: THEMEOPTS(), onChange: setTheme }; openSelect(fake); delete fake.dataset.sel; return; }
     case 'accent': S.accent = +el.dataset.i; save(true); render(); return;
     case 'sel': S.sel = id; break;
     case 'voice': voiceStart(); return;
