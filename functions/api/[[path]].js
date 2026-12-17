@@ -308,8 +308,12 @@ export async function onRequest(ctx) {
       const base = String(env.VDI_URL || '').replace(/\/$/, '');
       if (!/^https:\/\//.test(base) || !env.VDI_ACCES) return json({ on: false, items: [] });
       try {
-        const r = await fetch(base + '/echeances', { headers: { 'x-acces': env.VDI_ACCES } });
+        // Entre deux Workers du même compte, Cloudflare refuse l'appel direct par l'adresse workers.dev (erreur 1042) :
+        // on passe par la liaison de service VDI quand elle existe.
+        const r = env.VDI && env.VDI.fetch ? await env.VDI.fetch(new Request(base + '/echeances', { headers: { 'x-acces': env.VDI_ACCES } }))
+          : await fetch(base + '/echeances', { headers: { 'x-acces': env.VDI_ACCES } });
         if (!r.ok) return json({ on: true, items: [], error: 'VDI a répondu ' + r.status });
+        if (!(r.headers.get('content-type') || '').includes('json')) return json({ on: true, items: [], error: 'Réponse VDI inattendue' });
         const d = await r.json(), str = (v, n) => String(v == null ? '' : v).slice(0, n);
         const items = (Array.isArray(d.items) ? d.items : []).slice(0, 500).filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.id && x.title).map(x => ({
           id: str(x.id, 120), date: x.date, label: str(x.label, 40), title: str(x.title, 200), phrase: str(x.phrase, 400), urgence: str(x.urgence, 12),

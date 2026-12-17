@@ -26,6 +26,8 @@
     "VAPID_PUBLIC_KEY": "BGG1ugeHDV1iezwjDyPjllwAwQO762t8_U39-FOkUVTCatlUCjx0Py-IoF0Ik5DKNnDkiHisQiRXvafnFj4LeBA"
   },
   "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
+  // Liaison vers le Worker VDI (veille diagnostic) : un Worker ne peut pas appeler directement un autre Worker du même compte.
+  "services": [{ "binding": "VDI", "service": "veille-legifrance" }],
   "d1_databases": [
     { "binding": "DB", "database_name": "tempo-perso", "database_id": "5a81f6ac-09a0-4c1f-8abc-fc1461e48227" }
   ]
