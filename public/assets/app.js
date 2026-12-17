@@ -228,7 +228,7 @@ function vdiModal() {
   const d = parseKey(M.k), vs = vdiDay(M.k);
   return `<div class="modal" role="dialog" aria-label="Échéances VDI"><div class="top"><h2 style="margin:0">${vdiBadge}${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}</h2><button type="button" class="ibtn ml" data-act="close" aria-label="Fermer">✕</button></div>
   <p class="muted small" style="margin:0">${vs.length > 1 ? vs.length + ' textes entrent en vigueur à cette date.' : 'Un texte entre en vigueur à cette date.'}</p>
-  ${vs.map(v => `<section class="card col" style="gap:6px;border-color:color-mix(in srgb, ${EVC.vdi} 45%, var(--line))"><b>${esc(v.title)}</b><span class="muted small">${esc(v.label || '')}${(v.themes || []).length ? ' · ' + esc(v.themes.join(', ')) : ''}</span>${v.phrase ? `<p class="ink2" style="margin:0">${esc(v.phrase)}</p>` : ''}<div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn pri sm" href="${esc(v.lien)}" target="_blank" rel="noopener">Ouvrir la fiche dans VDI</a>${v.source ? `<a class="btn sm" href="${esc(v.source)}" target="_blank" rel="noopener">Texte officiel</a>` : ''}</div></section>`).join('')}</div>`;
+  ${vs.map(v => `<section class="card col" style="gap:6px;border-color:color-mix(in srgb, ${EVC.vdi} 45%, var(--line))"><b>${esc(v.title)}</b><span class="muted small">${esc(v.label || '')}${(v.themes || []).length ? ' · ' + esc(v.themes.join(', ')) : ''}</span>${v.phrase ? `<p class="ink2" style="margin:0">${esc(v.phrase)}</p>` : ''}<div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn pri sm" href="${esc(v.lien)}" target="vdi">Ouvrir la fiche dans VDI</a>${v.source ? `<a class="btn sm" href="${esc(v.source)}" target="_blank" rel="noopener">Texte officiel</a>` : ''}</div></section>`).join('')}</div>`;
 }
 function eventsOn(k) {
   const md = k.slice(5), out = [];
@@ -1096,7 +1096,14 @@ const bookFind = q => { const n = norm(q); if (n.length < 2) return []; return (
 function bookFor(text, loose) {
   const n = ' ' + norm(text) + ' '; if (n.trim().length < 2) return null;
   const L = (S.book || []).filter(b => b.adr).sort((a, b) => b.name.length - a.name.length);
-  return L.find(b => loose ? new RegExp(`[ '’](chez|a|au|avec|voir|chez le|chez la) ${norm(b.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `).test(n) || new RegExp(`[ '’]${norm(b.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `).test(n) && b.name.length > 3 : norm(b.name) === n.trim()) || null;
+  if (!loose) return L.find(b => norm(b.name) === n.trim()) || null;
+  const rx = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cite = nm => new RegExp(`[ '’](chez|a|au|avec|voir|chez le|chez la) ${rx(nm)}[ ,.;!?]`).test(n) || nm.length > 3 && new RegExp(`[ '’]${rx(nm)}[ ,.;!?]`).test(n);
+  const hit = L.find(b => cite(norm(b.name))); if (hit) return hit;
+  // Seulement le prénom (« chez Fabrice » pour « Fabrice Martin »), s'il n'y a qu'un seul Fabrice
+  const first = b => norm(b.name).split(' ')[0];
+  const fs = L.filter(b => norm(b.name).includes(' ') && first(b).length > 2 && new RegExp(`[ '’](chez|avec|voir|chez le|chez la) ${rx(first(b))}[ ,.;!?]`).test(n));
+  return fs.length === 1 ? fs[0] : null;
 }
 // Ce que Tempo retient d'une tâche pour la prochaine fois : adresse, trajet, catégorie, importance.
 function remember(t) {
@@ -1124,6 +1131,13 @@ function applyGuess() {
   }
   if (!what.length) return false;
   M.guessPrev = prev; M.guessHint = what.join(' · '); return true;
+}
+// Adresse du répertoire citée dans le titre (« Repas chez Fabrice »), tant que l'adresse n'a pas été tapée à la main.
+function applyBook() {
+  if (!M || M.id || M.userLieu) return false;
+  const b = bookFor(M.title || '', true); if (!b || M.lieu === b.adr) return false;
+  if (M.lieu && !M.bookHint && !M.memoHint) return false;
+  M.lieu = b.adr; M.geo = b.geo || null; if (b.trajet) M.trajet = b.trajet; M.bookHint = b.name; M.memoHint = null; return true;
 }
 function applyMemo() {
   if (!M || M.id || M.memoDone) return false;
@@ -1594,7 +1608,7 @@ let lastView = null, FRISE_AUTO = null;
 function render() {
   const v = view();
   for (const k in SEL) delete SEL[k];
-  $('#nav').innerHTML = ['dashboard', 'journee', 'semaine', 'mois', 'annee'].map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${icon(x)}${tr(x)}</a>`).join('') + '<hr>' + ['commun', 'priorites', 'stats', 'objectifs', 'partage', 'reglages'].map(x => `<a href="#${x}" class="sub ${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${tr(x)}${x === 'partage' && S.inbox.length ? `<span class="badge">${S.inbox.length}</span>` : ''}</a>`).join('') + (isPlus() ? '' : `<a href="#offres" class="sub upg ${v === 'offres' ? 'on' : ''}">✦ Passer à tempo+</a>`) + (VDI.on && VDI.url ? `<hr><a href="${esc(VDI.url)}/" target="_blank" rel="noopener" class="sub" title="Ouvrir la veille VDI">${vdiBadge}Ma veille VDI</a>` : '');
+  $('#nav').innerHTML = ['dashboard', 'journee', 'semaine', 'mois', 'annee'].map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${icon(x)}${tr(x)}</a>`).join('') + '<hr>' + ['commun', 'priorites', 'stats', 'objectifs', 'partage', 'reglages'].map(x => `<a href="#${x}" class="sub ${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${tr(x)}${x === 'partage' && S.inbox.length ? `<span class="badge">${S.inbox.length}</span>` : ''}</a>`).join('') + (isPlus() ? '' : `<a href="#offres" class="sub upg ${v === 'offres' ? 'on' : ''}">✦ Passer à tempo+</a>`) + (VDI.on && VDI.url ? `<hr><a href="${esc(VDI.url)}/" target="vdi" class="sub" title="Ouvrir la veille VDI">${vdiBadge}Ma veille VDI</a>` : '');
   $('#tabbar').innerHTML = [['dashboard', 'accueil'], ['journee', 'journee'], ['semaine', 'semaine'], ['mois', 'mois'], ['annee', 'annee']].map(([x, l]) => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}>${icon(x)}${tr(l)}</a>`).join('') + `<a href="#" data-act="more" class="${['commun', 'priorites', 'offres', 'compte', 'stats', 'objectifs', 'partage', 'reglages'].includes(v) ? 'on' : ''}">${icon('plus')}${tr('plus')}</a>`;
   $('#cats').innerHTML = S.cats.map(c => `<button style="display:flex;align-items:center;gap:8px;text-align:left" data-act="editcat" data-id="${c.id}" title="Modifier ${esc(c.name)}"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</button>`).join('') + '<button class="muted small" style="text-align:left" data-act="newcat">+ Nouvelle catégorie</button>';
   $('#meBox').innerHTML = S.user ? `<span class="av">${esc((S.user.name || '?')[0].toUpperCase())}</span><span style="flex:1;overflow:hidden"><b style="display:block">${esc(S.user.name)}</b><span class="muted small" style="overflow:hidden;text-overflow:ellipsis;display:block">${esc(S.user.email)}</span></span>` : `<span class="av">?</span><span class="small">${API.ok ? 'Sans compte · <b class="link">Créer mon compte</b>' : 'Sans compte · <b class="link">Mon compte</b>'}</span>`;
@@ -1885,7 +1899,7 @@ document.addEventListener('change', e => {
   else if (a === 'fcat') catOf(el.dataset.id).show = el.checked;
   else if (a === 'filt') S.filters[el.dataset.f] = el.checked;
   else if (a === 'importics' || a === 'importjson' || a === 'importcsv') { const f = el.files[0]; if (!f) return; if (f.size > 5e6) { toast('Fichier trop lourd (5 Mo maximum)'); return; } f.text().then(a === 'importics' ? importIcs : a === 'importcsv' ? importCsv : importJson); el.value = ''; return; }
-  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') { if (el.value !== M.lieu) { M.lieu = el.value; M.geo = null; } } else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); else if (l === 'remn') M.remN = el.value; seriesLive(); return; }
+  else if (el.dataset.live && M) { const l = el.dataset.live; if (l === 'lieu') { if (el.value !== M.lieu) { M.lieu = el.value; M.geo = null; M.userLieu = true; M.bookHint = null; } } else if (l === 'trajet') M.trajet = clamp(+el.value || 0, 0, 240); else if (l === 'remn') M.remN = el.value; seriesLive(); return; }
   else return;
   save(); render();
 });
@@ -1901,10 +1915,10 @@ document.addEventListener('input', e => {
   if (e.target.closest && e.target.closest('.popsearch') && POP) { const q = e.target.value.trim().toLowerCase(); POP.el.querySelectorAll('.opt').forEach(o => o.hidden = !!q && !o.textContent.toLowerCase().includes(q)); return; }
   const l = e.target.dataset.live; if (!l || !M) return;
   if (l === 'note') { M.note = e.target.value; return; }
-  if (l === 'title') { M.title = e.target.value; clearTimeout(M.tm); M.tm = setTimeout(() => { if (!M) return; const p = proposed(M.title, M.d), mm = !M.id && applyMemo(), gg = !M.id && applyGuess(); if ((p && !M.userD && p.v !== M.d) || mm || gg) { if (p && !M.userD) M.d = p.v; renderModal(); } }, 500); }
+  if (l === 'title') { M.title = e.target.value; clearTimeout(M.tm); M.tm = setTimeout(() => { if (!M) return; const p = proposed(M.title, M.d), mm = !M.id && applyMemo(), gg = !M.id && applyGuess(), bb = !M.id && applyBook(); if ((p && !M.userD && p.v !== M.d) || mm || gg || bb) { if (p && !M.userD) M.d = p.v; renderModal(); } }, 500); }
   else if (l === 'cname') M.name = e.target.value;
   else if (l === 'ncname') M.newCat.name = e.target.value;
-  else if (l === 'lieu') { M.lieu = e.target.value; M.geo = null; M.bookHint = null; adrSearch(e.target); seriesLive(); }
+  else if (l === 'lieu') { M.lieu = e.target.value; M.geo = null; M.bookHint = null; M.userLieu = true; adrSearch(e.target); seriesLive(); }
   else if (l === 'trajet' && M.kind === 'series') { M.trajet = clamp(+e.target.value || 0, 0, 240); seriesLive(); }
   else if (l === 'bk') { M.e[e.target.name] = e.target.value; if (e.target.name === 'adr') { M.e.geo = null; adrSearch(e.target); } }
   else if (l === 'gcode') M.code = e.target.value;
@@ -2597,6 +2611,7 @@ function vCompte() {
 if (S.run && !findTask(S.run.id)) S.run = null;
 const tickTimers = () => { focusTick(); if (S.run && !S.run.paused) { const t = findTask(S.run.id); if (t) document.querySelectorAll('[data-timerbox]').forEach(b => { b.innerHTML = timerView(t, b.closest('.panel') ? 112 : 72); }); } };
 (async () => {
+  try { if (!window.name) window.name = 'tempo'; } catch (e) { }
   if (!S.onboarded) AUTH = { step: 'start' };
   render();
   await detectApi();
