@@ -5,6 +5,7 @@
   //   PERSO_EMAILS       ton adresse e-mail (et celles de ton foyer, séparées par des virgules)
   //   PERSO_CODE         ton code personnel à 6 chiffres
   //   VAPID_PRIVATE_KEY  clé privée des notifications push de cette version
+  //   VDI_ACCES          mot de passe du Worker VDI (veille diagnostic), pour afficher ses échéances dans l'agenda
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tempo-perso",
   "main": "src/worker.js",
@@ -21,6 +22,7 @@
   "observability": { "enabled": true },
   "vars": {
     "PERSO": "1",
+    "VDI_URL": "https://veille-legifrance.regis-nicot-rn.workers.dev",
     "VAPID_PUBLIC_KEY": "BGG1ugeHDV1iezwjDyPjllwAwQO762t8_U39-FOkUVTCatlUCjx0Py-IoF0Ik5DKNnDkiHisQiRXvafnFj4LeBA"
   },
   "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },

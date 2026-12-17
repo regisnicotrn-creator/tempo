@@ -302,6 +302,25 @@ export async function onRequest(ctx) {
     const user = await currentUser(env, req);
     if (!user) return err(401, 'Connexion requise');
 
+    // VDI (veille diagnostic immobilier) : dates d'entrée en vigueur des textes suivis, lues sur le Worker VDI.
+    // Variable VDI_URL (adresse du Worker, sans / final) et secret VDI_ACCES (son mot de passe), réglés dans Cloudflare.
+    if (path === '/vdi' && method === 'GET') {
+      const base = String(env.VDI_URL || '').replace(/\/$/, '');
+      if (!/^https:\/\//.test(base) || !env.VDI_ACCES) return json({ on: false, items: [] });
+      try {
+        const r = await fetch(base + '/echeances', { headers: { 'x-acces': env.VDI_ACCES } });
+        if (!r.ok) return json({ on: true, items: [], error: 'VDI a répondu ' + r.status });
+        const d = await r.json(), str = (v, n) => String(v == null ? '' : v).slice(0, n);
+        const items = (Array.isArray(d.items) ? d.items : []).slice(0, 500).filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.id && x.title).map(x => ({
+          id: str(x.id, 120), date: x.date, label: str(x.label, 40), title: str(x.title, 200), phrase: str(x.phrase, 400), urgence: str(x.urgence, 12),
+          themes: (Array.isArray(x.themes) ? x.themes : []).slice(0, 8).map(t => str(t, 30)),
+          lien: base + '/#fiche=' + encodeURIComponent(str(x.id, 120)),
+          source: /^https:\/\//.test(x.source || '') ? str(x.source, 500) : ''
+        }));
+        return json({ on: true, url: base, items, maj: str(d.lastUpdate, 10) });
+      } catch (e) { return json({ on: true, items: [], error: 'VDI injoignable' }); }
+    }
+
     if (path === '/me' && method === 'PATCH') { const name = String((await readJson(req)).name || '').trim().slice(0, 40); if (name) await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, user.id).run(); return json({ ok: true }); }
     if (path === '/state' && method === 'GET') { const r = await env.DB.prepare('SELECT data, updated_at FROM states WHERE user_id = ?').bind(user.id).first(); return json(r ? { data: JSON.parse(r.data), updatedAt: r.updated_at } : { data: null, updatedAt: 0 }); }
     if (path === '/state' && method === 'PUT') {

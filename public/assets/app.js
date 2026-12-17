@@ -213,7 +213,22 @@ function replan(t, over) {
   return moved;
 }
 function holidayOn(k) { const r = [...HOL.all, ...(HOL[S.zone] || [])].find(([a, b]) => k >= a && k <= b); return r ? { t: r[2], a: r[0], b: r[1] } : null; }
-const EVC = { anniv: '#F472B6', conge: '#A78BFA', fete: '#FB923C', periode: '#22D3EE', fer: '#FB923C', hol: '#34D399' };
+const EVC = { anniv: '#F472B6', conge: '#A78BFA', fete: '#FB923C', periode: '#22D3EE', fer: '#FB923C', hol: '#34D399', vdi: '#7C4DDB' };
+// VDI (veille diagnostic immobilier) : dates d'entrée en vigueur lues via /api/vdi, gardées sur l'appareil pour le hors ligne.
+let VDI = (() => { try { return JSON.parse(localStorage.getItem('tempo-vdi') || 'null') || { on: false, items: [] }; } catch (e) { return { on: false, items: [] }; } })();
+const vdiOn = () => VDI.on && S.filters.vdi !== false;
+const vdiBy = id => (VDI.items || []).find(x => x.id === id);
+async function loadVdi() {
+  if (!API.ok || !S.user || DEMO) return;
+  try { const d = await api('/vdi'); if (!d.on) { VDI = { on: false, items: [] }; } else if (!d.error) { VDI = { on: true, items: d.items || [], maj: d.maj || '' }; } try { localStorage.setItem('tempo-vdi', JSON.stringify(VDI)); } catch (e) { } render(); } catch (e) { }
+}
+function vdiOpen(id) {
+  const v = vdiBy(id); if (!v) return;
+  const d = parseKey(v.date), bt = [{ label: 'Fermer' }];
+  if (v.source) bt.unshift({ label: 'Texte officiel', fn: () => window.open(v.source, '_blank', 'noopener') });
+  bt.unshift({ label: 'Ouvrir dans VDI', pri: true, fn: () => window.open(v.lien, '_blank', 'noopener') });
+  confirmBox('VDI · ' + v.title, `${v.label || 'Le'} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}${(v.themes || []).length ? ' · ' + v.themes.join(', ') : ''}.${v.phrase ? ' ' + v.phrase : ''}`, bt);
+}
 function eventsOn(k) {
   const md = k.slice(5), out = [];
   if (S.filters.fer) { const f = feries(+k.slice(0, 4))[k]; if (f) out.push({ t: f + ' · férié', c: EVC.fer, kind: 'fer' }); }
@@ -222,6 +237,7 @@ function eventsOn(k) {
     if (e.type === 'anniv' && !S.filters.anniv) continue; if (e.type === 'conge' && !S.filters.conge) continue; if (e.type === 'fete' && !S.filters.fer) continue;
     out.push({ t: e.title, c: EVC[e.type] || EVC.periode, kind: e.type, long: !e.yearly && e.end && e.end !== e.date, e });
   }
+  if (vdiOn()) for (const v of VDI.items) if (v.date === k) out.push({ t: 'VDI · ' + v.title, c: EVC.vdi, kind: 'vdi', vid: v.id });
   return out;
 }
 // Périodes longues (vacances, congés, périodes) : affichées en fines lignes.
@@ -391,7 +407,8 @@ function energyGradient(dir, base, max, min) {
   return `linear-gradient(${dir},${stops.join(',')})`;
 }
 const adChip = t => `<button class="tag" data-act="open" data-id="${t.id}" title="Toute la journée" style="color:color-mix(in srgb, ${catOf(t.cat).color} 75%, var(--ink));background:color-mix(in srgb, ${catOf(t.cat).color} 14%, var(--surf));border:1px solid ${catOf(t.cat).color};cursor:pointer">${esc(t.title)} · journée</button>`;
-const chip = x => `<span class="tag" style="color:color-mix(in srgb, ${x.c} 75%, var(--ink));background:color-mix(in srgb, ${x.c} 14%, var(--surf))">${esc(x.t)}</span>`;
+const vdiBadge = '<b style="display:inline-block;margin-right:5px;padding:0 4px;border-radius:4px;font-size:10px;line-height:15px;color:#fff;background:linear-gradient(135deg,#6c3bd1,#0b8a73)">VDI</b>';
+const chip = x => x.kind === 'vdi' ? `<button type="button" class="tag" data-act="vdi" data-id="${esc(x.vid)}" title="Ouvrir la fiche VDI" style="cursor:pointer;font:inherit;font-size:11px;border:1px dashed ${x.c};color:color-mix(in srgb, ${x.c} 75%, var(--ink));background:color-mix(in srgb, ${x.c} 14%, var(--surf))">${vdiBadge}${esc(x.t.replace(/^VDI · /, ''))}</button>` : `<span class="tag" style="color:color-mix(in srgb, ${x.c} 75%, var(--ink));background:color-mix(in srgb, ${x.c} 14%, var(--surf))">${esc(x.t)}</span>`;
 const wazeUrl = t => { const g = t && t.geo; return g && isFinite(g[0]) && isFinite(g[1]) ? `https://www.waze.com/ul?ll=${(+g[0]).toFixed(6)},${(+g[1]).toFixed(6)}&navigate=yes` : 'https://www.waze.com/ul?q=' + encodeURIComponent(t.lieu || '') + '&navigate=yes'; };
 const WAZE_ICON = '<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path fill="#fff" stroke="#0B1A2A" stroke-width="2" d="M16 4C9.4 4 4 9 4 15.2c0 2.6 1 4.6 2.2 6-.2 1.6-1.2 2.6-2.4 3.1 1.9 1.1 4.6.9 6.4-.4 1.7.8 3.7 1.3 5.8 1.3 6.6 0 12-5 12-11.2S22.6 4 16 4z"/><circle cx="12" cy="13.5" r="1.6" fill="#0B1A2A"/><circle cx="20" cy="13.5" r="1.6" fill="#0B1A2A"/><path d="M11.5 18c1.2 1.4 2.7 2 4.5 2s3.3-.6 4.5-2" fill="none" stroke="#0B1A2A" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="27" r="2.2" fill="#0B1A2A"/><circle cx="21" cy="27" r="2.2" fill="#0B1A2A"/></svg>';
 const wazeBtn = t => `<a class="waze" href="${esc(wazeUrl(t))}" target="_blank" rel="noopener noreferrer" aria-label="Y aller avec Waze : ${esc(t.lieu)}">${WAZE_ICON}<span>Y aller avec Waze</span></a>`;
@@ -608,7 +625,7 @@ const ZONES = [{ v: 'A', label: 'Zone A · Lyon, Bordeaux, Grenoble…' }, { v: 
 function filtersPanel() {
   return `<section class="card col" style="gap:4px"><div class="lbl">Afficher</div>
     ${S.cats.map(c => `<label class="chk"><input type="checkbox" class="check" ${c.show ? 'checked' : ''} data-act="fcat" data-id="${c.id}" style="accent-color:${c.color}">${esc(c.name)}</label>`).join('')}
-    ${[['hol', 'Vacances scolaires', EVC.hol], ['fer', 'Fêtes et fériés', EVC.fer], ['anniv', 'Anniversaires', EVC.anniv], ['conge', 'Mes congés', EVC.conge]].map(([f, n, c]) => `<label class="chk"><input type="checkbox" class="check" ${S.filters[f] ? 'checked' : ''} data-act="filt" data-f="${f}" style="accent-color:${c}">${n}</label>`).join('')}
+    ${[['hol', 'Vacances scolaires', EVC.hol], ['fer', 'Fêtes et fériés', EVC.fer], ['anniv', 'Anniversaires', EVC.anniv], ['conge', 'Mes congés', EVC.conge], ...(VDI.on ? [['vdi', 'Échéances VDI', EVC.vdi]] : [])].map(([f, n, c]) => `<label class="chk"><input type="checkbox" class="check" ${f === 'vdi' ? (S.filters.vdi !== false ? 'checked' : '') : S.filters[f] ? 'checked' : ''} data-act="filt" data-f="${f}" style="accent-color:${c}">${n}</label>`).join('')}
     <div class="f" style="margin-top:8px">Zone scolaire${sel('zone', S.zone, ZONES, v => { S.zone = v; save(); render(); })}</div>
     <button class="btn sm" data-act="addev" style="margin-top:8px">+ Anniversaire, événement ou congé</button>
     <p class="muted small" style="margin:6px 0 0">Vacances 2026-2027 d’après le calendrier officiel de l’Éducation nationale.</p></section>`;
@@ -619,7 +636,7 @@ function vMois() {
   for (let i = 0; i < 42; i++) {
     const d = addDays(st, i), k = key(d); if (i >= 35 && d.getMonth() !== m[1]) break;
     const h = S.filters.hol && holidayOn(k), ev = eventsOn(k), ts = dayTasks(k).filter(x => catOf(x.cat).show);
-    cells.push(`<div class="mcell ${d.getMonth() !== m[1] ? 'out' : ''} ${k === TODAY() ? 'today' : ''} ${h ? 'hol' : ''}" data-cell="${k}"><div class="mhead"><button class="dn" data-act="goday" data-k="${k}" aria-label="Ouvrir le ${d.getDate()} ${MOIS[d.getMonth()]}">${d.getDate()}</button>${h && (h.a === k || d.getDay() === 1 || d.getDate() === 1) ? `<span class="small hideM" style="color:${EVC.hol}">${h.t}</span>` : ''}<button class="plus" data-act="addday" data-k="${k}" aria-label="Ajouter une tâche le ${d.getDate()}">+</button></div>${ev.slice(0, 2).map(e => `<span class="ev" style="background:color-mix(in srgb, ${e.c} 18%, var(--surf))">${esc(e.t)}</span>`).join('')}${ts.slice(0, 1).map(x => `<span class="ev" style="background:color-mix(in srgb, ${catOf(x.cat).color} 16%, var(--surf))">${esc(x.title)}</span>`).join('')}<span class="bars">${ev.map(e => `<span style="flex:20;background:${e.c}"></span>`).join('')}${ts.map(x => `<span style="flex:${x.dur};background:${catOf(x.cat).color}"></span>`).join('')}</span></div>`);
+    cells.push(`<div class="mcell ${d.getMonth() !== m[1] ? 'out' : ''} ${k === TODAY() ? 'today' : ''} ${h ? 'hol' : ''}" data-cell="${k}"><div class="mhead"><button class="dn" data-act="goday" data-k="${k}" aria-label="Ouvrir le ${d.getDate()} ${MOIS[d.getMonth()]}">${d.getDate()}</button>${h && (h.a === k || d.getDay() === 1 || d.getDate() === 1) ? `<span class="small hideM" style="color:${EVC.hol}">${h.t}</span>` : ''}<button class="plus" data-act="addday" data-k="${k}" aria-label="Ajouter une tâche le ${d.getDate()}">+</button></div>${ev.slice(0, 2).map(e => e.kind === 'vdi' ? `<button type="button" class="ev" data-act="vdi" data-id="${esc(e.vid)}" title="${esc(e.t)}" style="font:inherit;font-size:11px;display:block;max-width:100%;border:1px dashed ${e.c};text-align:left;cursor:pointer;background:color-mix(in srgb, ${e.c} 18%, var(--surf))">${vdiBadge}${esc(e.t.replace(/^VDI · /, ''))}</button>` : `<span class="ev" style="background:color-mix(in srgb, ${e.c} 18%, var(--surf))">${esc(e.t)}</span>`).join('')}${ts.slice(0, 1).map(x => `<span class="ev" style="background:color-mix(in srgb, ${catOf(x.cat).color} 16%, var(--surf))">${esc(x.title)}</span>`).join('')}<span class="bars">${ev.map(e => `<span style="flex:20;background:${e.c}"></span>`).join('')}${ts.map(x => `<span style="flex:${x.dur};background:${catOf(x.cat).color}"></span>`).join('')}</span></div>`);
   }
   return `<div class="top"><button class="ibtn" aria-label="Mois précédent" data-act="month" data-d="-1">‹</button><h1>${cap(MOIS[m[1]])} ${m[0]}</h1><button class="ibtn" aria-label="Mois suivant" data-act="month" data-d="1">›</button><span class="muted small hideM ml">Clique un jour pour y ajouter une tâche, son numéro pour l’ouvrir</span><button class="btn pri" data-act="add">${tr('add')}</button></div>
   <div class="row" style="align-items:flex-start"><section style="flex:999 1 520px;display:flex;flex-direction:column;gap:6px"><div class="mgrid muted small">${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => `<span style="padding-left:4px">${x}</span>`).join('')}</div><div class="mgrid">${cells.join('')}</div></section>
@@ -1692,6 +1709,7 @@ document.addEventListener('click', e => {
     case 'vstop': voiceStop(false); return;
     case 'vcancel': voiceStop(true); return;
     case 'open': { const t = findTask(id); S.sel = id; if (t) S.day = t.date; save(true); location.hash = 'journee'; return; }
+    case 'vdi': vdiOpen(id); return;
     case 'goday': S.day = el.dataset.k; S.sel = null; save(true); location.hash = 'journee'; return;
     case 'addday': openTask({ day: el.dataset.k }); return;
     case 'gomonth': S.month = [+el.dataset.y, +el.dataset.m]; save(true); location.hash = 'mois'; return;
@@ -2580,6 +2598,7 @@ const tickTimers = () => { focusTick(); if (S.run && !S.run.paused) { const t = 
   render();
   await detectApi();
   if (!(await handleLinkHash())) render();
+  loadVdi(); setInterval(loadVdi, 3600000);
   setInterval(tickTimers, 1000);
   setInterval(checkReminders, 30000); checkReminders();
   setInterval(pollEvents, 120000); setInterval(trafficTick, 300000); setTimeout(trafficTick, 4000); setInterval(() => syncRun(false), 600000); document.addEventListener('visibilitychange', () => { if (!document.hidden) pollEvents(); });
