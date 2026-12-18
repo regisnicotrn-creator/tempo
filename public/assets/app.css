@@ -569,3 +569,8 @@ html[data-th=fleurs] .card::after{content:"✿";position:absolute;bottom:8px;rig
 html[data-th=fleurs] .btn{border-radius:999px}
 html[data-th=fleurs] .nav a.on{border-radius:999px}
 @media (prefers-reduced-motion:reduce){html[data-th] .card{transform:none!important}}
+
+/* Accès VDI compact dans la barre du haut (mobile) */
+.vdim{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 8px;border-radius:8px;font-size:11px;font-weight:800;letter-spacing:.04em;color:#fff;text-decoration:none;background:linear-gradient(135deg,#6c3bd1,#0b8a73);flex:none}
+.vdim[hidden]{display:none}
+.vdim:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
